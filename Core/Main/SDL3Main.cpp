@@ -1156,7 +1156,19 @@ int main(int argc, char* argv[])
 			// same compositor-blit behavior already confirmed correct via
 			// DXVK on this exact device, instead of ANGLE's own internal
 			// compensation math.
-			setenv("ANGLE_FEATURE_OVERRIDES_DISABLED", "enablePreRotateSurfaces", 1);
+			// A/B switch for Adreno devices: create gx_angle_prerotate.txt in the
+			// game's working directory to let ANGLE use its default surface
+			// pre-rotation path. Without the marker, preserve the known-safe
+			// behavior (pre-rotation disabled). This isolates the compositor-blit
+			// cost without changing any other renderer optimization.
+			FILE *anglePreRotateIn = fopen("gx_angle_prerotate.txt", "r");
+			const bool anglePreRotateRequested = anglePreRotateIn != nullptr;
+			if (anglePreRotateIn)
+				fclose(anglePreRotateIn);
+			if (!anglePreRotateRequested)
+				setenv("ANGLE_FEATURE_OVERRIDES_DISABLED", "enablePreRotateSurfaces", 1);
+			fprintf(stderr, "[ANGLE-DIAG] enablePreRotateSurfaces: %s\\n",
+				anglePreRotateRequested ? "ANGLE default (marker enabled)" : "disabled (safe default)");
 		}
 #endif
 		if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
