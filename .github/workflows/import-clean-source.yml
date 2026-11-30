@@ -1,10 +1,6 @@
 name: Import clean Android source
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/import-clean-source.yml'
   workflow_dispatch:
 
 permissions:
