@@ -572,16 +572,19 @@ bool WebGLPipeline::initContext(int w, int h, SDL_Window *window)
 		// draw from the engine's shared dynamic buffer at a new offset re-points the vertex
 		// attributes: ~470 refreshes of 4-5 calls a frame in the menu battle, ~18% of the render
 		// thread's commands (logs-39 -> logs-40: 8.9 -> 7.3 GL calls per draw, no artifacts).
-		// Q92 experiment: also opt in on the native Adreno 620 GLES driver. The old Adreno 8xx
-		// artifact report predates the current non-reused dynamic-index stream; keep this narrowly
-		// scoped to the 620 rather than enabling it for every Adreno. If the driver lacks the
-		// ES 3.2/extension entry point below, drawCommon() automatically keeps the old path.
+		// Q92 dedicated validation build: force this experiment on for Adreno 620, even if
+		// gx_gles_noopt.txt contains "basevertex". This is intentionally limited to this test
+		// branch so the device log unambiguously proves whether the driver exposes the entry point.
+		// If ES 3.2 / OES / EXT entry points are unavailable, drawCommon() keeps the old safe path.
 		{
 			const char *renderer = (const char *)glGetString(GL_RENDERER);
 			const bool mali = renderer && strstr(renderer, "Mali");
 			const bool q92Adreno620 = renderer && strstr(renderer, "Adreno") && strstr(renderer, "620");
-			if (!m_opt.baseVertexOff && (mali || q92Adreno620))
+			if (mali || q92Adreno620)
 				m_opt.baseVertex = true;
+			if (q92Adreno620)
+				fprintf(stderr, "[d3d8gles] Q92 basevertex TEST FORCE-ON: renderer='%s' baseVertexOff=%d\\n",
+					renderer, (int)m_opt.baseVertexOff);
 		}
 		if (m_opt.baseVertex) {
 			if (es32) {
