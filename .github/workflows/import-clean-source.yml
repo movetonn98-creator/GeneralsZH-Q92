@@ -18,13 +18,13 @@ jobs:
           git clone --depth 1 --filter=blob:none --sparse https://github.com/MYSOREZ/GeneralsZH-Android-Port.git upstream
           cd upstream
           git sparse-checkout init --no-cone
-          git sparse-checkout set --no-cone '/*' '!/apk/**' '!/GeneralsOnlineRelease/**'
+          git sparse-checkout set --no-cone '/*' '!/apk/**' '!/GeneralsOnlineRelease/**' '!/.github/**'
           git checkout main
           cd ..
 
       - name: Copy source into this repository
         run: |
-          rsync -a --exclude='.git' --exclude='.github/workflows/import-clean-source.yml' upstream/ ./
+          rsync -a --exclude='.git' --exclude='.github' upstream/ ./
           rm -rf upstream
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
