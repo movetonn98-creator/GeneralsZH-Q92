@@ -1,0 +1,33 @@
+name: Import clean Android source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the new Q92 repository
+        uses: actions/checkout@v4
+
+      - name: Fetch clean Android upstream without old APK archives
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/MYSOREZ/GeneralsZH-Android-Port.git upstream
+          cd upstream
+          git sparse-checkout init --no-cone
+          git sparse-checkout set --no-cone '/*' '!/apk/**' '!/GeneralsOnlineRelease/**'
+          git checkout main
+          cd ..
+
+      - name: Copy source into this repository
+        run: |
+          rsync -a --exclude='.git' --exclude='.github/workflows/import-clean-source.yml' upstream/ ./
+          rm -rf upstream
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Import clean Android upstream baseline"
+          git push
