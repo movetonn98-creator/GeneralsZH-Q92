@@ -109,21 +109,17 @@ extern "C" bool d3d8gles_ShouldUseANGLE()
 	if (configured != nullptr) {
 		return strcmp(configured, "gles_angle") == 0;
 	}
-	// GeneralsX @bugfix Android port 08/30/2026 This used to default to
-	// TRUE (ANGLE on) whenever render_backend.cfg was missing/unreadable --
-	// inconsistent with d3d8gles_ShouldUseVulkanBackend() just above, which
-	// conservatively defaults to FALSE in the same situation. A real device
-	// report (Redmi Note 8 Pro) showed the whole-frame vertical-flip bug
-	// bd2a2379 fixed and verified back on 08/07 -- against the system GLES
-	// driver, before ANGLE existed in this codebase at all -- reappearing;
-	// the device's log confirmed ANGLE ("[d3d8gles] GLES backend:
-	// libGLESv2_angle.so") was active. Whether that came from an explicit
-	// "gles_angle" choice or this exact silent fallback, defaulting an
-	// unconfigured install into an experimental Vulkan-translation layer
-	// nobody opted into defeats the whole point of the picker being
-	// explicit. Default OFF like the Vulkan check now.
+	// Q92 ANGLE stability profile: when neither the Setup picker nor the
+	// legacy environment override specifies a backend, prefer ANGLE. The LG
+	// Q92 Adreno 620 device test showed substantially smoother gameplay with
+	// ANGLE than with the vendor GLES driver. Explicit render_backend.cfg
+	// choices ("gles", "gles_angle", "vulkan") and the legacy environment
+	// override still take precedence, so this default never blocks rollback.
 	const char *v = getenv("GENERALSX_GLES_ANGLE");
-	return v != nullptr && strcmp(v, "0") != 0;
+	if (v != nullptr)
+		return strcmp(v, "0") != 0;
+	fprintf(stderr, "[d3d8gles] Q92 ANGLE profile: defaulting to ANGLE (no explicit backend selected)\\n");
+	return true;
 }
 #endif // __ANDROID__
 
