@@ -15,6 +15,7 @@ jobs:
 
       - name: Fetch clean Android upstream without old APK archives
         run: |
+          set -euo pipefail
           git clone --depth 1 --filter=blob:none --sparse https://github.com/MYSOREZ/GeneralsZH-Android-Port.git upstream
           cd upstream
           git sparse-checkout init --no-cone
@@ -22,12 +23,25 @@ jobs:
           git checkout main
           cd ..
 
-      - name: Copy source into this repository
+      - name: Copy source and preserve Git submodule links
         run: |
+          set -euo pipefail
           rsync -a --exclude='.git' --exclude='.github' upstream/ ./
-          rm -rf upstream
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Import clean Android upstream baseline"
+
+          # Git submodules are mode-160000 gitlinks, not ordinary directories.
+          # rsync cannot copy them from a checkout, so restore each exact
+          # upstream gitlink directly into the destination index.
+          while IFS=$'\t' read -r metadata path; do
+            read -r mode type sha <<< "$metadata"
+            if [ "$mode" = "160000" ]; then
+              echo "Restoring submodule $path -> $sha"
+              git update-index --add --cacheinfo "160000,$sha,$path"
+            fi
+          done < <(git -C upstream ls-tree -r HEAD)
+
+          rm -rf upstream
+          git commit -m "Import clean Android upstream baseline with submodules"
           git push
