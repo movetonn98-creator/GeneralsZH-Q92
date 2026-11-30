@@ -583,7 +583,7 @@ bool WebGLPipeline::initContext(int w, int h, SDL_Window *window)
 			if (mali || q92Adreno620)
 				m_opt.baseVertex = true;
 			if (q92Adreno620)
-				fprintf(stderr, "[d3d8gles] Q92 basevertex TEST FORCE-ON: renderer='%s' baseVertexOff=%d\\n",
+				fprintf(stderr, "[d3d8gles] Q92 basevertex TEST FORCE-ON: renderer='%s' baseVertexOff=%d\n",
 					renderer, (int)m_opt.baseVertexOff);
 		}
 		if (m_opt.baseVertex) {
