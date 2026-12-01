@@ -101,7 +101,7 @@ diff --git a/src/wsi/sdl3/wsi_platform_sdl3.cpp b/src/wsi/sdl3/wsi_platform_sdl3
    }
  
  }
-
+ 
 diff --git a/src/d3d9/d3d9.sym b/src/d3d9/d3d9.sym
 --- a/src/d3d9/d3d9.sym
 +++ b/src/d3d9/d3d9.sym
@@ -112,3 +112,4 @@ diff --git a/src/d3d9/d3d9.sym b/src/d3d9/d3d9.sym
  
    local:
      *;
+ 
