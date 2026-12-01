@@ -21,8 +21,9 @@ DEST="${GX_DEFAULT_DRIVER:-${HOME}/GeneralsX/android-staging/default_driver}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "${TMP}"' EXIT
 
-if [[ -f "${DEST}/meta.json" ]]; then
-    echo "Default Turnip driver already staged at ${DEST}"
+if [[ -f "${DEST}/meta.json" && -f "${DEST}/turnip-version.txt" ]] \
+   && [[ "$(cat "${DEST}/turnip-version.txt")" == "${TURNIP_VERSION}" ]]; then
+    echo "Pinned Turnip ${TURNIP_VERSION} already staged at ${DEST}"
     exit 0
 fi
 
@@ -66,4 +67,5 @@ mkdir -p "$(dirname "${DEST}")"
 rm -rf "${DEST}"
 mkdir -p "${DEST}"
 cp "${META_FILE}" "${DRIVER_SRC_DIR}/${LIBRARY_NAME}" "${DEST}/"
+printf '%s\\n' "${TURNIP_VERSION}" > "${DEST}/turnip-version.txt"
 echo "==> Staged Turnip ${TURNIP_VERSION} (${LIBRARY_NAME}) at ${DEST}"
