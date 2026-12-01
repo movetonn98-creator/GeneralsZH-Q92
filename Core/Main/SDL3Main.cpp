@@ -1151,6 +1151,11 @@ int main(int argc, char* argv[])
 		// WebGLPipeline::initContext(), once the context is current.
 		const bool useVulkan = UseVulkanBackend();
 #if defined(__ANDROID__)
+		fprintf(stderr, "[d3d8gles] Turnip-only profile: Vulkan forced; GLES/ANGLE disabled\n");
+		if (!useVulkan) {
+			fprintf(stderr, "FATAL: Turnip-only build resolved a non-Vulkan backend\n");
+			return 1;
+		}
 		if (!useVulkan && UseANGLE()) {
 			SDL_SetHint(SDL_HINT_EGL_LIBRARY, "libEGL_angle.so");
 
@@ -1224,7 +1229,7 @@ int main(int argc, char* argv[])
 			// libvulkan.so. Never permit Android's stock Qualcomm driver fallback.
 			const char *internalPath = SDL_GetAndroidInternalStoragePath();
 			if (internalPath == nullptr || !TryLoadCustomVulkanDriver(internalPath)) {
-				fprintf(stderr, "FATAL: Turnip-only build refusing stock Vulkan driver\\n");
+				fprintf(stderr, "FATAL: Turnip-only build refusing stock Vulkan driver\n");
 				SDL_Quit();
 				return 1;
 			}
@@ -1233,9 +1238,9 @@ int main(int argc, char* argv[])
 
 		if (useVulkan) {
 			// Load the already-hooked Mesa Turnip Vulkan library for DXVK D3D8.
-			fprintf(stderr, "INFO: Loading pinned Mesa Turnip Vulkan library...\\n");
+			fprintf(stderr, "INFO: Loading pinned Mesa Turnip Vulkan library...\n");
 			if (!SDL_Vulkan_LoadLibrary(nullptr)) {
-				fprintf(stderr, "FATAL: SDL could not load hooked Turnip Vulkan: %s\\n", SDL_GetError());
+				fprintf(stderr, "FATAL: SDL could not load hooked Turnip Vulkan: %s\n", SDL_GetError());
 				SDL_Quit();
 				return 1;
 			}
