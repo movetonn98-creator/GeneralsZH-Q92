@@ -2130,9 +2130,14 @@ extern "C" void d3d8gles_resize(int w, int h)
 
 extern "C" IDirect3D8 *WINAPI Direct3DCreate8_GLES(UINT sdkVersion)
 {
+#if defined(__ANDROID__)
+	fprintf(stderr, "FATAL: native GLES D3D8 backend is disabled in this Turnip-only APK (sdk=%u)\n", sdkVersion);
+	return nullptr;
+#else
 	g_trace = getenv("D3D8GLES_TRACE") != nullptr;
 	fprintf(stderr, "[d3d8gles] Direct3DCreate8_GLES(sdk=%u) - native GLES3 renderer\n", sdkVersion);
 	return new WebGLDirect3D8();
+#endif
 }
 
 // The pipeline lives in the same translation unit so it can touch the device
