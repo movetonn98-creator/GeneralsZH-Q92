@@ -4,7 +4,9 @@
 # block used as context here. DXVK's Android default libvulkan.so resolves
 # the platform Qualcomm loader; this build must instead use libvulkad.so,
 # which exports vkGetInstanceProcAddr and forwards through the preflighted
-# private Turnip namespace shim.
+# private Turnip namespace shim. The shim exports the Vulkan global entry
+# points itself; its vkGetInstanceProcAddr forwards into the private loader
+# after the linker namespace and Turnip HAL interposer are initialized.
 diff --git a/src/vulkan/vulkan_loader.cpp b/src/vulkan/vulkan_loader.cpp
 --- a/src/vulkan/vulkan_loader.cpp
 +++ b/src/vulkan/vulkan_loader.cpp
