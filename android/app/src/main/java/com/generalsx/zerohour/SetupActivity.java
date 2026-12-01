@@ -2150,24 +2150,29 @@ public class SetupActivity extends Activity {
             File autoMarker = new File(getFilesDir(), CUSTOM_DRIVER_AUTO_MARKER_NAME);
             boolean wasAutoInstalled = autoMarker.isFile();
 
+            boolean isQ92TestDevice = isQ92Adreno620();
+
             // Never replace a driver the user imported manually.
             if (cfg.isFile() && !wasAutoInstalled) {
                 return;
             }
 
-            // Experimental Vulkan path is deliberately limited to this test
-            // device. Unlike the normal recommendation, force bundled Turnip
-            // on Q92 even if Qualcomm reports Vulkan 1.3: API version alone
-            // does not prove DXVK's required feature set is exposed correctly.
-            if (!isQ92Adreno620()) {
-                return;
-            }
-
-            // Preserve the already-installed test driver across Setup launches,
-            // but upgrade an older automatically installed driver on app update.
-            if (cfg.isFile() && wasAutoInstalled
-                    && Q92_TURNIP_TEST_VERSION.equals(readFirstLine(autoMarker))) {
-                return;
+            if (isQ92TestDevice) {
+                // Experimental Vulkan path: force bundled Turnip on Q92 even
+                // if Qualcomm reports Vulkan 1.3. API version alone does not
+                // prove DXVK's required feature set is exposed correctly.
+                // Preserve the selected test driver across Setup launches,
+                // but upgrade an older automatically installed driver.
+                if (cfg.isFile() && wasAutoInstalled
+                        && Q92_TURNIP_TEST_VERSION.equals(readFirstLine(autoMarker))) {
+                    return;
+                }
+            } else {
+                // Keep the original recommendation unchanged for every other
+                // device: use Turnip only when stock Vulkan is below 1.3.
+                if (cfg.isFile() || deviceReportsVulkan13()) {
+                    return;
+                }
             }
 
             File destDir = new File(getFilesDir(), CUSTOM_DRIVER_DIR_NAME);
