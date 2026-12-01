@@ -294,6 +294,30 @@ static void FilterPipeWireOpenAL()
 }
 
 #if defined(__ANDROID__)
+// adrenotools cannot replace a Vulkan ICD that Android/HWUI has already
+// loaded into this process. Detect a preloaded vendor driver and refuse to
+// continue rather than accidentally running on Qualcomm stock Vulkan.
+static bool HasPreloadedVendorVulkanDriver()
+{
+	FILE *maps = fopen("/proc/self/maps", "r");
+	if (maps == nullptr)
+		return false;
+	char line[1024];
+	while (fgets(line, sizeof(line), maps) != nullptr) {
+		const bool isVulkan = strstr(line, "vulkan") != nullptr;
+		const bool isVendorPath = strstr(line, "/vendor/") != nullptr
+			|| strstr(line, "/odm/") != nullptr
+			|| strstr(line, "/system/vendor/") != nullptr;
+		if (isVulkan && isVendorPath) {
+			fprintf(stderr, "FATAL: vendor Vulkan ICD was loaded before Turnip hook: %s", line);
+			fclose(maps);
+			return true;
+		}
+	}
+	fclose(maps);
+	return false;
+}
+
 /**
  * TryLoadCustomVulkanDriver
  *
@@ -1208,6 +1232,13 @@ int main(int argc, char* argv[])
 
 #if defined(__ANDROID__)
 		if (useVulkan) {
+			// Refuse a process in which HWUI or another component already loaded
+			// the vendor ICD: libadrenotools cannot retroactively replace it.
+			if (HasPreloadedVendorVulkanDriver()) {
+				fprintf(stderr, "FATAL: Turnip-only build cannot replace a preloaded vendor Vulkan ICD\n");
+				SDL_Quit();
+				return 1;
+			}
 			// Fail closed: install the Turnip hook before SDL/DXVK can dlopen
 			// libvulkan.so. Never permit Android's stock Qualcomm driver fallback.
 			const char *internalPath = SDL_GetAndroidInternalStoragePath();
