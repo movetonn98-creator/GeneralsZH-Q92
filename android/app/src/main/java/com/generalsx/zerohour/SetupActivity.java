@@ -226,7 +226,6 @@ public class SetupActivity extends Activity {
         } catch (Throwable t) {
             buildFallbackUi(t);
         }
-        moveOffVulkanOnce();
         maybeShowSupportPopup();
     }
 
@@ -1902,18 +1901,9 @@ public class SetupActivity extends Activity {
         }
     }
 
-    // Default first: the order is a recommendation in itself, and Vulkan has
-    // not been the default since this branch started shipping GLES builds.
+    // The only renderer exposed by this experimental APK.
     private static final String[] RENDER_BACKEND_CHOICES = {
-        RENDER_BACKEND_GLES, RENDER_BACKEND_GLES_ANGLE, RENDER_BACKEND_VULKAN
-    };
-
-    // GeneralsX @tweak Android port 18/10/2026 Vulkan (DXVK) renders black textures since the GLES
-    // work of 1.4.0, so it is hidden: the picker offers OpenGL ES and ANGLE, and Vulkan comes back
-    // only through Tools -> Diagnostics -> "Experimental Vulkan renderer". DXVK stays in the APK
-    // (its libraries are part of requires_libs, and Vulkan is to return once fixed).
-    private static final String[] RENDER_BACKEND_CHOICES_NO_VULKAN = {
-        RENDER_BACKEND_GLES, RENDER_BACKEND_GLES_ANGLE
+        RENDER_BACKEND_VULKAN
     };
     private static final String PREF_VULKAN_UNLOCKED = "vulkan_unlocked";
     private static final String PREF_VULKAN_MOVED = "vulkan_moved_to_gles";
@@ -1923,7 +1913,7 @@ public class SetupActivity extends Activity {
     }
 
     private String[] renderBackendChoices() {
-        return new String[] { RENDER_BACKEND_VULKAN };
+        return RENDER_BACKEND_CHOICES;
     }
 
     /**
@@ -2054,9 +2044,8 @@ public class SetupActivity extends Activity {
 
         // GeneralsX @tweak Android port 18/10/2026 The Vulkan paragraphs only while Vulkan is offered
         // (RENDER_BACKEND_CHOICES_NO_VULKAN): explaining a choice that is not on screen confuses.
-        UiKit.helpText(content, isVulkanUnlocked()
-            ? getString(R.string.setup_render_backend_help) + "\n\n" + getString(R.string.setup_render_backend_help_vulkan)
-            : getString(R.string.setup_render_backend_help));
+        UiKit.helpText(content,
+            "This experimental build is locked to Vulkan via bundled Mesa Turnip v25.3.0-rc.11. OpenGL ES and ANGLE are unavailable.");
     }
 
     private void onPickRenderBackend(String choice) {
