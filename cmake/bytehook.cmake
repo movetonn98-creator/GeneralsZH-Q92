@@ -1,4 +1,4 @@
-# Direct Mesa Turnip ICD loading for Android.
+# Direct Mesa Turnip Android HAL loading for Android.
 # ByteHook redirects Android's own Vulkan loader at its HAL dlopen boundary;
 # the system loader continues to provide Android WSI and dispatch tables.
 if(ANDROID)
@@ -20,18 +20,7 @@ if(ANDROID)
     # upstream compiler-version warnings abort this project's Android build.
     target_compile_options(bytehook PRIVATE -Wno-error)
     set_target_properties(bytehook PROPERTIES
-        LIBRARY_OUTPUT_DIRECTORY "\${CMAKE_BINARY_DIR}/turnip-hal"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/turnip-hal"
     )
 
-    add_library(turnip_hal SHARED
-        "\${CMAKE_SOURCE_DIR}/Core/Main/TurnipHalShim.cpp"
-    )
-    set_target_properties(turnip_hal PROPERTIES
-        OUTPUT_NAME "turnip_hal"
-        CXX_STANDARD 17
-        CXX_STANDARD_REQUIRED YES
-        CXX_VISIBILITY_PRESET hidden
-        VISIBILITY_INLINES_HIDDEN YES
-        LIBRARY_OUTPUT_DIRECTORY "\${CMAKE_BINARY_DIR}/turnip-hal"
-    )
 endif()

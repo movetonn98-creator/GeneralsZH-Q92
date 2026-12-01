@@ -2065,7 +2065,7 @@ public class SetupActivity extends Activity {
 
     // GeneralsX @feature Android port 10/07/2026 Optional custom Vulkan
     // driver (e.g. Mesa Turnip for Adreno GPUs), loaded natively via
-    // Native Vulkan dispatch is provided by the direct Turnip HAL adapter.
+    // Android's system Vulkan loader is redirected to the bundled Mesa Android HAL.
     // Package format matches the convention Winlator/AetherSX2/PPSSPP all
     // use: a .zip containing meta.json (schemaVersion/name/description/
     // author/packageVersion/vendor/driverVersion/minApi/libraryName) plus
@@ -2081,7 +2081,7 @@ public class SetupActivity extends Activity {
     // "reset" button distinguish "we picked this for you" from "you chose
     // this", without changing anything on the native loading side (both
     // cases are the same custom_driver.cfg/custom_driver/ that
-    // TryLoadCustomVulkanDriver() in SDL3Main.cpp already reads).
+    // SDL3Main.cpp loads the bundled Android HAL directly from nativeLibraryDir).
     private static final String CUSTOM_DRIVER_AUTO_MARKER_NAME = "custom_driver.auto";
     // Q92-only test profile: this marker identifies the pinned Turnip package
     // installed by this APK. Any custom driver left by an older install is

@@ -132,7 +132,7 @@ android {
             // (DX8Wrapper::Draw -> SortingRendererClass::Flush_Sorting_Pool ->
             // RTS3DScene::Flush -> libdxvk_d3d9.so, fault addr 0x2000000001)
             // only when the libs are stripped; keeping symbols fixes it.
-            keepDebugSymbols += ['**/libdxvk_d3d8.so', '**/libdxvk_d3d9.so', '**/libbytehook.so', '**/libturnip_hal.so', '**/libvulkan_freedreno.so']
+            keepDebugSymbols += ['**/libdxvk_d3d8.so', '**/libdxvk_d3d9.so', '**/libbytehook.so', '**/libvulkan_freedreno.so']
         }
     }
 }

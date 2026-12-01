@@ -37,8 +37,49 @@ ASSETS="${ANDROID_DIR}/app/src/main/assets/gamedata"
 DEFAULT_DRIVER_ASSETS="${ANDROID_DIR}/app/src/main/assets/default_driver"
 STAGING="${GX_ANDROID_STAGING:-${HOME}/GeneralsX/android-staging}"
 
+if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
+    echo "ERROR: ANDROID_NDK_HOME must be set (for NDK tools and libc++_shared.so)."
+    exit 1
+fi
+READELF="$(find "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt" -name llvm-readelf -type f -print -quit)"
+if [[ -z "${READELF}" || ! -x "${READELF}" ]]; then
+    echo "ERROR: NDK llvm-readelf not found under ${ANDROID_NDK_HOME}"
+    exit 1
+fi
+
+# --- 0. stage and validate the direct Turnip Android HAL ----------------------
 # --- 1. native libraries -----------------------------------------------------
-GAME_LIB="$(find "${BUILD_DIR}" -name libmain.so -not -path "*/_deps/*" 2>/dev/null | head -1)"
+
+# Mesa's Android build (android-stub=true) exports HMI and is itself the HAL.
+# No synthetic HAL wrapper or ICD GIPA shim is built.
+if [[ ! -f "${STAGING}/default_driver/meta.json" \
+      || ! -f "${STAGING}/default_driver/turnip-version.txt" \
+      || "$(cat "${STAGING}/default_driver/turnip-version.txt" 2>/dev/null || true)" != "v25.3.0-rc.11" ]]; then
+    echo "==> Pinned Mesa Turnip v25.3.0-rc.11 missing/outdated; fetching it"
+    GX_DEFAULT_DRIVER="${STAGING}/default_driver" "${PROJECT_ROOT}/scripts/build/android/fetch-turnip.sh"
+fi
+grep -Fxq "v25.3.0-rc.11" "${STAGING}/default_driver/turnip-version.txt" || {
+    echo "ERROR: APK packaging requires the pinned Mesa Turnip v25.3.0-rc.11 package"
+    exit 1
+}
+test -s "${STAGING}/default_driver/meta.json" || {
+    echo "ERROR: bundled Turnip meta.json is missing"
+    exit 1
+}
+TURNIP_LIBRARY_NAME="$(grep -o '"libraryName"[[:space:]]*:[[:space:]]*"[^"]*"' "${STAGING}/default_driver/meta.json" | sed -E 's/.*"([^"]+)"$/\1/')"
+if [[ -z "${TURNIP_LIBRARY_NAME}" || ! -s "${STAGING}/default_driver/${TURNIP_LIBRARY_NAME}" ]]; then
+    echo "ERROR: bundled Turnip library named by meta.json is missing"
+    exit 1
+fi
+TURNIP_DRIVER_SOURCE="${STAGING}/default_driver/${TURNIP_LIBRARY_NAME}"
+TURNIP_SYMBOLS="$("${READELF}" --dyn-syms -W "${TURNIP_DRIVER_SOURCE}")"
+if ! awk '$NF == "HMI" && $(NF-1) != "UND" { found=1 } END { exit !found }' <<<"${TURNIP_SYMBOLS}"; then
+    echo "ERROR: ${TURNIP_LIBRARY_NAME} has no exported Android HAL HMI symbol"
+    exit 1
+fi
+echo "==> Verified Mesa Android HAL module HMI in ${TURNIP_LIBRARY_NAME}"
+
+GAME_LIB="$(find "${BUILD_DIR}" -name libmain.so -not -path "*/_deps/*" -print -quit 2>/dev/null)"
 if [[ -z "${GAME_LIB}" ]]; then
     echo "ERROR: libmain.so not found — run ./scripts/build/android/build-android-zh.sh first."
     exit 1
@@ -67,7 +108,7 @@ fi
 # GeneralsX @feature Android port 04/10/2026 The base game, Command & Conquer Generals, in the
 # same APK: libgenerals.so (30 Hz) and, from build-dual-hz.sh, libgenerals60.so. The launcher
 # loads one of the four (GeneralsZHActivity.getLibraries()).
-BASE_GAME_LIB="$(find "${BUILD_DIR}" -name libgenerals.so -not -path "*/_deps/*" 2>/dev/null | head -1)"
+BASE_GAME_LIB="$(find "${BUILD_DIR}" -name libgenerals.so -not -path "*/_deps/*" -print -quit 2>/dev/null)"
 if [[ -n "${BASE_GAME_LIB}" ]]; then
     cp "${BASE_GAME_LIB}" "${JNILIBS}/libgenerals.so"
     echo "Packaging the base game: libgenerals.so ($(du -h "${BASE_GAME_LIB}" | cut -f1))"
@@ -114,14 +155,13 @@ declare -a RUNTIME_LIB_CANDIDATES=(
     "libgamespy.so:libgamespy.so"
     # Runtime-loaded support libraries for the direct Turnip HAL bridge.
     "libbytehook.so:turnip-hal/libbytehook.so"
-    "libturnip_hal.so:turnip-hal/libturnip_hal.so"
 )
 for entry in "${RUNTIME_LIB_CANDIDATES[@]}"; do
     name="${entry%%:*}"
     primary_rel="${entry#*:}"
     src="${BUILD_DIR}/${primary_rel}"
     if [[ ! -f "${src}" ]]; then
-        src="$(find "${BUILD_DIR}" -maxdepth 6 -name "${name}" 2>/dev/null | head -1)"
+        src="$(find "${BUILD_DIR}" -maxdepth 6 -name "${name}" -print -quit 2>/dev/null)"
     fi
     if [[ -z "${src}" || ! -f "${src}" ]]; then
         echo "ERROR: ${name} not found anywhere under ${BUILD_DIR} — libmain.so needs it at dlopen time and the APK will crash on launch without it."
@@ -130,13 +170,9 @@ for entry in "${RUNTIME_LIB_CANDIDATES[@]}"; do
     cp "${src}" "${JNILIBS}/"
 done
 
-# Package the original Turnip ICD under the stable app-private soname used by
-# SDL3Main. Include any sibling shared dependencies from the pinned bundle.
-TURNIP_DRIVER_SOURCE="${STAGING}/default_driver/${TURNIP_LIBRARY_NAME}"
-test -s "${TURNIP_DRIVER_SOURCE}" || {
-    echo "ERROR: staged Turnip ICD is missing: ${TURNIP_DRIVER_SOURCE}"
-    exit 1
-}
+
+# Install the real Mesa Android HAL in nativeLibraryDir. ByteHook returns this
+# exact dlopen handle when Android's system Vulkan loader asks for vulkan.<board>.so.
 cp "${TURNIP_DRIVER_SOURCE}" "${JNILIBS}/libvulkan_freedreno.so"
 for dep in "${STAGING}/default_driver/"*.so; do
     [[ -f "${dep}" ]] || continue
@@ -153,18 +189,6 @@ for dep in "${STAGING}/default_driver/"*.so; do
     fi
 done
 
-READELF="$(find "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt" -name llvm-readelf -type f | head -1)"
-if [[ -z "${READELF}" ]]; then
-    echo "ERROR: NDK llvm-readelf is required to validate HAL exports"
-    exit 1
-fi
-HAL_SYMBOLS="$("${READELF}" --dyn-syms -W "${JNILIBS}/libturnip_hal.so")"
-for symbol in HMI turnip_hal_set_gipa turnip_hal_get_open_count; do
-    if ! grep -F "${symbol}" <<<"${HAL_SYMBOLS}" >/dev/null; then
-        echo "ERROR: libturnip_hal.so does not export ${symbol}"
-        exit 1
-    fi
-done
 BYTEHOOK_SYMBOLS="$("${READELF}" --dyn-syms -W "${JNILIBS}/libbytehook.so")"
 for symbol in bytehook_init bytehook_hook_partial bytehook_get_prev_func bytehook_pop_stack bytehook_get_mode; do
     if ! grep -F "${symbol}" <<<"${BYTEHOOK_SYMBOLS}" >/dev/null; then
@@ -178,12 +202,19 @@ if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
     echo "ERROR: ANDROID_NDK_HOME must be set (for libc++_shared.so)."
     exit 1
 fi
-LIBCXX="$(ls "${ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/*/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so 2>/dev/null | head -1)"
+LIBCXX="$(find "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt" -path "*/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" -type f -print -quit 2>/dev/null)"
 if [[ -z "${LIBCXX}" ]]; then
     echo "ERROR: libc++_shared.so not found in the NDK sysroot."
     exit 1
 fi
-cp "${LIBCXX}" "${JNILIBS}/"
+if [[ -e "${JNILIBS}/libc++_shared.so" ]]; then
+    if ! cmp -s "${LIBCXX}" "${JNILIBS}/libc++_shared.so"; then
+        echo "ERROR: Turnip bundle libc++_shared.so conflicts with the NDK runtime"
+        exit 1
+    fi
+else
+    cp "${LIBCXX}" "${JNILIBS}/"
+fi
 
 # Turnip-only Q92 test APK: do not package ANGLE's GLES/Vulkan libraries.
 # The native backend selectors and DX8Wrapper both fail closed unless DXVK/Vulkan
@@ -292,30 +323,7 @@ UseShadowVolumes = yes
 EOF
 fi
 
-# Mandatory Vulkan driver for the Q92 Turnip-only test APK (Mesa Turnip,
-# K11MCH1/AdrenoToolsDrivers). The APK build fails if this exact version
-# isn't staged; there is no Qualcomm stock-driver fallback in this profile.
-# Lives in its own top-level assets/ folder (not gamedata/): it's extracted
-# to app-private internal storage, not the user's external game-data folder.
-if [[ ! -f "${STAGING}/default_driver/meta.json" \
-      || ! -f "${STAGING}/default_driver/turnip-version.txt" \
-      || "$(cat "${STAGING}/default_driver/turnip-version.txt" 2>/dev/null || true)" != "v25.3.0-rc.11" ]]; then
-    echo "==> Pinned Mesa Turnip v25.3.0-rc.11 missing/outdated; fetching it"
-    GX_DEFAULT_DRIVER="${STAGING}/default_driver" "${PROJECT_ROOT}/scripts/build/android/fetch-turnip.sh"
-fi
-grep -Fxq "v25.3.0-rc.11" "${STAGING}/default_driver/turnip-version.txt" || {
-    echo "ERROR: APK packaging requires the pinned Mesa Turnip v25.3.0-rc.11 package"
-    exit 1
-}
-test -s "${STAGING}/default_driver/meta.json" || {
-    echo "ERROR: bundled Turnip meta.json is missing"
-    exit 1
-}
-TURNIP_LIBRARY_NAME="$(grep -o '"libraryName"[[:space:]]*:[[:space:]]*"[^"]*"' "${STAGING}/default_driver/meta.json" | sed -E 's/.*"([^"]+)"$/\1/')"
-if [[ -z "${TURNIP_LIBRARY_NAME}" || ! -s "${STAGING}/default_driver/${TURNIP_LIBRARY_NAME}" ]]; then
-    echo "ERROR: bundled Turnip library named by meta.json is missing"
-    exit 1
-fi
+# Preserve the bundle assets for SetupActivity's first-run integrity/version check.
 rm -rf "${DEFAULT_DRIVER_ASSETS}"
 mkdir -p "${DEFAULT_DRIVER_ASSETS}"
 cp -R "${STAGING}/default_driver/." "${DEFAULT_DRIVER_ASSETS}/"
@@ -390,8 +398,9 @@ if [[ ! -f "${APK}" ]]; then
     exit 1
 fi
 echo "==> APK: ${APK}"
-for lib in libbytehook.so libturnip_hal.so libvulkan_freedreno.so; do
-    if ! unzip -Z1 "${APK}" | grep -Fxq "lib/arm64-v8a/${lib}"; then
+APK_ENTRIES="$(unzip -Z1 "${APK}")"
+for lib in libbytehook.so libvulkan_freedreno.so; do
+    if ! grep -Fxq "lib/arm64-v8a/${lib}" <<<"${APK_ENTRIES}"; then
         echo "ERROR: APK is missing required direct-Turnip runtime library ${lib}"
         exit 1
     fi

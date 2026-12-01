@@ -76,8 +76,8 @@ if(SAGE_USE_SDL3)
     include(cmake/sdl3.cmake)
 endif()
 
-# Direct Mesa Turnip ICD through an app-private Android Vulkan HAL adapter.
-# No AdrenoTools runtime dependency.
+# Direct Mesa Turnip Android HAL loading through the app-private Vulkan loader hook.
+# No AdrenoTools runtime dependency; Android's system Vulkan loader retains WSI and dispatch.
 include(cmake/bytehook.cmake)
 
 # Define a dummy stlport target when not on VC6.

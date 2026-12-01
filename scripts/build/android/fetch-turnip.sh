@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fetch the pinned Mesa Turnip driver (driver-bundle format) and stage it
+# Fetch the pinned Mesa Turnip driver (Android HAL driver-bundle format) and stage it
 # as the mandatory Vulkan ICD for the Q92 Turnip-only test APK.
 #
 # SetupActivity installs this exact package and SDL3Main.cpp refuses to launch
@@ -24,7 +24,7 @@ curl -fL --retry 3 -o "${TMP}/turnip.zip" "${TURNIP_URL}"
 echo "${TURNIP_SHA256}  ${TMP}/turnip.zip" | sha256sum -c -
 unzip -q "${TMP}/turnip.zip" -d "${TMP}/extracted"
 
-META_FILE="$(find "${TMP}/extracted" -name meta.json | head -1)"
+META_FILE="$(find "${TMP}/extracted" -name meta.json -print -quit)"
 if [[ -z "${META_FILE}" ]]; then
     echo "ERROR: meta.json not found in ${TURNIP_URL} (not a valid Turnip driver bundle)"
     exit 1
@@ -46,12 +46,12 @@ if command -v file >/dev/null 2>&1; then
 fi
 READELF="$(command -v llvm-readelf || command -v readelf || true)"
 if [[ -z "${READELF}" ]]; then
-    echo "ERROR: llvm-readelf/readelf is required to validate the direct Turnip ICD"
+    echo "ERROR: llvm-readelf/readelf is required to validate the direct Android Turnip HAL"
     exit 1
 fi
 SYMBOLS="$("${READELF}" --dyn-syms -W "${DRIVER_SRC_DIR}/${LIBRARY_NAME}")"
-if ! grep -F 'vk_icdGetInstanceProcAddr' <<<"${SYMBOLS}" >/dev/null; then
-    echo "ERROR: ${LIBRARY_NAME} does not export vk_icdGetInstanceProcAddr; it cannot be loaded as a direct ICD"
+if ! awk '$NF == "HMI" && $(NF-1) != "UND" { found=1 } END { exit !found }' <<<"${SYMBOLS}"; then
+    echo "ERROR: ${LIBRARY_NAME} does not export Android HAL symbol HMI; it cannot be loaded by Android's Vulkan HAL loader"
     exit 1
 fi
 SONAME="$("${READELF}" -d "${DRIVER_SRC_DIR}/${LIBRARY_NAME}" | awk -F'[][]' '/SONAME/ { print $2; exit }')"

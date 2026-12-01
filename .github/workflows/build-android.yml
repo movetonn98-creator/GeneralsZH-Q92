@@ -278,6 +278,19 @@ jobs:
       # and run #2 sailed straight past a fatal configure error into "success"
       # — exactly the pipeline-masking failure the porting playbook warns
       # about. The Verify step caught it; now the failing step reports itself.
+      - name: Validate Android build scripts
+        run: |
+          set -euo pipefail
+          bash -n scripts/build/android/fetch-turnip.sh
+          bash -n scripts/build/android/package-android-zh.sh
+
+      - name: Preflight bundled Turnip Android HAL
+        env:
+          GX_ANDROID_STAGING: ${{ github.workspace }}/android-staging
+        run: |
+          set -euo pipefail
+          GX_DEFAULT_DRIVER="${GX_ANDROID_STAGING}/default_driver" ./scripts/build/android/fetch-turnip.sh
+
       - name: Configure CMake (Android)
         run: |
           set -o pipefail
@@ -298,7 +311,7 @@ jobs:
           # ByteHook and the Android Turnip HAL adapter are runtime-loaded
           # libraries, so build them explicitly alongside libmain and DXVK.
           cmake --build build/${{ env.PRESET }} --target z_generals dxvk_d3d8_install \
-            bytehook turnip_hal -- -k 0 2>&1 | tee logs/build_android.log
+            bytehook -- -k 0 2>&1 | tee logs/build_android.log
           ccache --show-stats
 
       - name: Verify artifacts
@@ -343,7 +356,7 @@ jobs:
           for lib in libdxvk_d3d8.so libdxvk_d3d9.so; do
             [ -f "build/${{ env.PRESET }}/$lib" ] || { echo "::error::$lib missing"; exit 1; }
           done
-          for lib in turnip-hal/libbytehook.so turnip-hal/libturnip_hal.so; do
+          for lib in turnip-hal/libbytehook.so; do
             [ -f "build/${{ env.PRESET }}/$lib" ] || { echo "::error::$lib missing"; exit 1; }
           done
           strings "build/${{ env.PRESET }}/libdxvk_d3d9.so" | grep -q Sdl3WsiDriver || {
