@@ -1195,6 +1195,11 @@ int main(int argc, char* argv[])
 				return 1;
 			}
 		} else {
+#if defined(__ANDROID__)
+			fprintf(stderr, "FATAL: Turnip-only APK refuses SDL OpenGL ES window creation\n");
+			SDL_Quit();
+			return 1;
+#else
 			// GeneralsX @build Android port GLES experiment - GLES3 context
 			// attributes must be set BEFORE SDL_CreateWindow (SDL only applies
 			// them to windows created after this call); the actual GL context
@@ -1227,6 +1232,7 @@ int main(int argc, char* argv[])
 			SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
 			SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
 			SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+#endif
 		}
 
 		// Create SDL3 window (Vulkan or OpenGL/GLES surface depending on the backend switch)
