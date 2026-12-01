@@ -336,14 +336,16 @@ static bool TryLoadCustomVulkanDriver(const char *internalPath)
 	fclose(cfg);
 	if (!haveDriverName) {
 		fprintf(stderr, "FATAL: Turnip driver config is empty\n");
-		return false;}
+		return false;
+	}
 	size_t len = strlen(driverName);
 	while (len > 0 && (driverName[len - 1] == '\n' || driverName[len - 1] == '\r')) {
 		driverName[--len] = '\0';
 	}
 	if (len == 0) {
 		fprintf(stderr, "FATAL: Turnip driver library name is empty\n");
-		return false;}
+		return false;
+	}
 
 	char driverDir[1024];
 	// GeneralsX @bugfix Android port 01/08/2026 adrenotools_open_libvulkan()
@@ -361,7 +363,8 @@ static bool TryLoadCustomVulkanDriver(const char *internalPath)
 	if (access(driverDir, R_OK) != 0) {
 		fprintf(stderr, "FATAL: Turnip driver directory missing: %s\n",
 		        driverName, driverDir);
-		return false;}
+		return false;
+	}
 
 	// hookLibDir MUST be exactly what ApplicationInfo.nativeLibraryDir
 	// returns -- it contains a random per-install path component on modern
@@ -371,7 +374,8 @@ static bool TryLoadCustomVulkanDriver(const char *internalPath)
 	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
 	if (jni == nullptr || activity == nullptr) {
 		fprintf(stderr, "FATAL: no JNI environment for Turnip driver hook\n");
-		return false;}
+		return false;
+	}
 
 	std::string hookLibDir;
 	{
@@ -396,7 +400,8 @@ static bool TryLoadCustomVulkanDriver(const char *internalPath)
 	}
 	if (hookLibDir.empty()) {
 		fprintf(stderr, "FATAL: could not resolve nativeLibraryDir for Turnip hook\n");
-		return false;}
+		return false;
+	}
 
 	void *mappingHandle = nullptr;
 	// GeneralsX @bugfix Android port 01/08/2026 The trailing-slash fix above
@@ -438,7 +443,8 @@ static bool TryLoadCustomVulkanDriver(const char *internalPath)
 		const char *dlErr = dlerror();
 		fprintf(stderr, "FATAL: adrenotools_open_libvulkan('%s') failed; stock Qualcomm fallback is forbidden (dlerror: %s)\n",
 		        driverName, dlErr ? dlErr : "(none)");
-		return false;}
+		return false;
+	}
 	fprintf(stderr, "INFO: TURNIP-ONLY: loaded Mesa driver '%s' via libadrenotools (hookLibDir=%s)\n",
 	        driverName, hookLibDir.c_str());
 	return true;
