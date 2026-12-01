@@ -807,20 +807,20 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 		// GetProcAddress dance entirely.
 		{
 			if (!d3d8gles_ShouldUseVulkanBackend()) {
-				fprintf(stderr, "FATAL: Turnip-only build refuses the native GLES D3D8 backend\\n");
+				fprintf(stderr, "FATAL: Turnip-only build refuses the native GLES D3D8 backend\n");
 				return false;
 			}
-			fprintf(stderr, "DEBUG: DX8Wrapper::Init() - Loading libdxvk_d3d8.so (Turnip-only Vulkan required)...\\n");
+			fprintf(stderr, "DEBUG: DX8Wrapper::Init() - Loading libdxvk_d3d8.so (Turnip-only Vulkan required)...\n");
 			D3D8Lib = LoadLibrary("libdxvk_d3d8.so");
-			fprintf(stderr, "DEBUG: DX8Wrapper::Init() - LoadLibrary result: %p\\n", (void*)D3D8Lib);
+			fprintf(stderr, "DEBUG: DX8Wrapper::Init() - LoadLibrary result: %p\n", (void*)D3D8Lib);
 			if (D3D8Lib == nullptr) {
 				const char* error = dlerror();
-				fprintf(stderr, "FATAL: DX8Wrapper::Init() - DXVK D3D8 load failed: %s\\n", error ? error : "unknown");
+				fprintf(stderr, "FATAL: DX8Wrapper::Init() - DXVK D3D8 load failed: %s\n", error ? error : "unknown");
 				return false;
 			}
 			Direct3DCreate8Ptr = (Direct3DCreate8Type) GetProcAddress(D3D8Lib, "Direct3DCreate8");
 			if (Direct3DCreate8Ptr == nullptr) {
-				fprintf(stderr, "FATAL: DX8Wrapper::Init() - Direct3DCreate8 export missing from DXVK\\n");
+				fprintf(stderr, "FATAL: DX8Wrapper::Init() - Direct3DCreate8 export missing from DXVK\n");
 				return false;
 			}
 		}
