@@ -61,6 +61,7 @@
 #include <dlfcn.h>
 #include <adrenotools/driver.h>
 #include <android/api-level.h>
+#include <vulkan/vulkan.h>
 // GeneralsX @build Android port render-backend picker 07/09/2026 -
 // d3d8gles_ShouldUseVulkanBackend()/d3d8gles_ShouldUseANGLE(), see UseVulkanBackend()/UseANGLE() below.
 #include "d3d8gles.h"
@@ -310,6 +311,15 @@ static bool HasPreloadedVendorVulkanDriver()
  * The hook must be installed before SDL_Vulkan_LoadLibrary() because DXVK's
  * separate Vulkan loader also dlopens libvulkan.so later in the process.
  */
+static void *g_turnipVulkanLoader = nullptr;
+static PFN_vkGetInstanceProcAddr g_turnipGetInstanceProcAddr = nullptr;
+
+extern "C" __attribute__((visibility("default")))
+PFN_vkGetInstanceProcAddr GeneralsX_GetTurnipVkGetInstanceProcAddr()
+{
+	return g_turnipGetInstanceProcAddr;
+}
+
 static bool TryLoadCustomVulkanDriver(const char *internalPath)
 {
 	char cfgPath[1024];
@@ -456,6 +466,19 @@ static bool TryLoadCustomVulkanDriver(const char *internalPath)
 		        driverName, dlErr ? dlErr : "(none)");
 		return false;
 	}
+	// adrenotools_open_libvulkan returns the private, hooked Vulkan loader.
+	// DXVK must use this exact loader's dispatch pointer; opening the handle
+	// alone does not redirect DXVK's independent LoadLibrary("libvulkan.so").
+	auto getInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(
+		dlsym(lib, "vkGetInstanceProcAddr"));
+	if (getInstanceProcAddr == nullptr) {
+		fprintf(stderr, "FATAL: hooked Turnip loader has no vkGetInstanceProcAddr export\n");
+		return false;
+	}
+	g_turnipVulkanLoader = lib; // Keep the private loader alive for the full game session.
+	g_turnipGetInstanceProcAddr = getInstanceProcAddr;
+	fprintf(stderr, "INFO: TURNIP-ONLY: obtained custom vkGetInstanceProcAddr=%p from adrenotools loader\n",
+	        reinterpret_cast<void *>(getInstanceProcAddr));
 	fprintf(stderr, "INFO: TURNIP-ONLY: loaded Mesa driver '%s' via libadrenotools (hookLibDir=%s)\n",
 	        driverName, hookLibDir.c_str());
 	return true;
@@ -1187,13 +1210,19 @@ int main(int argc, char* argv[])
 #endif
 
 		if (useVulkan) {
-			// Load the already-hooked Mesa Turnip Vulkan library for DXVK D3D8.
-			fprintf(stderr, "INFO: Loading pinned Mesa Turnip Vulkan library...\n");
+#if defined(__ANDROID__)
+			// DXVK receives the private Turnip vkGetInstanceProcAddr in
+			// DX8Wrapper::Init. SDL's own Vulkan loader is intentionally not
+			// loaded because it would open a separate system libvulkan.so.
+			fprintf(stderr, "INFO: Turnip dispatch ready; bypassing SDL system Vulkan loader\n");
+#else
+			fprintf(stderr, "INFO: Loading system Vulkan library through SDL3...\n");
 			if (!SDL_Vulkan_LoadLibrary(nullptr)) {
-				fprintf(stderr, "FATAL: SDL could not load hooked Turnip Vulkan: %s\n", SDL_GetError());
+				fprintf(stderr, "FATAL: SDL could not load Vulkan: %s\n", SDL_GetError());
 				SDL_Quit();
 				return 1;
 			}
+#endif
 		} else {
 #if defined(__ANDROID__)
 			fprintf(stderr, "FATAL: Turnip-only APK refuses SDL OpenGL ES window creation\n");
@@ -1237,7 +1266,10 @@ int main(int argc, char* argv[])
 
 		// Create SDL3 window (Vulkan or OpenGL/GLES surface depending on the backend switch)
 		fprintf(stderr, "INFO: Creating SDL3 %s window...\n", useVulkan ? "Vulkan" : "OpenGL ES");
-		Uint32 windowFlags = (useVulkan ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL) | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN;  // Start hidden, show after D3D init
+		Uint32 windowFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN;  // Start hidden, show after D3D init
+#if !defined(__ANDROID__)
+		windowFlags |= useVulkan ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL;
+#endif
 #if defined(SAGE_MOBILE_PLATFORM)
 		// Request a native-resolution drawable (e.g. 2868x1320 instead of the
 		// 956x440 point size). Without this the swapchain renders at point size and
