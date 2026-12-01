@@ -30,6 +30,9 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include <chrono>
+#include "GXTrace.h"
+
 #include "Common/ActionManager.h"
 #include "Common/Team.h"
 #include "Common/StateMachine.h"
@@ -61,6 +64,54 @@ class DozerPrimaryStateMachine;
 class DozerActionStateMachine;
 
 static const Real MIN_ACTION_TOLERANCE = 70.0f;
+
+ // GeneralsX @performance Android port: opt-in timing for the actual construction
+ // contribution path. Aggregated once per second; no clock reads when GX_PERF is off.
+ class GXDozerBuildPerfScope
+ {
+ public:
+ 	GXDozerBuildPerfScope()
+ 		: m_enabled(GXTrace::isPerfEnabled())
+ 	{
+ 		if (m_enabled)
+ 			m_start = std::chrono::steady_clock::now();
+ 	}
+
+ 	~GXDozerBuildPerfScope()
+ 	{
+ 		if (!m_enabled)
+ 			return;
+
+ 		const auto now = std::chrono::steady_clock::now();
+ 		const double elapsedUs = std::chrono::duration<double, std::micro>(now - m_start).count();
+ 		static auto windowStart = now;
+ 		static double totalUs = 0.0;
+ 		static double maxUs = 0.0;
+ 		static unsigned long long samples = 0;
+
+ 		totalUs += elapsedUs;
+ 		if (elapsedUs > maxUs)
+ 			maxUs = elapsedUs;
+ 		++samples;
+
+ 		const double windowUs = std::chrono::duration<double, std::micro>(now - windowStart).count();
+ 		if (windowUs >= 1000000.0 && samples > 0)
+ 		{
+ 			GX_PERF_TRACE("[GX-PERF-DOZER-BUILD] samples=%llu avg=%.3fms max=%.3fms total=%.3fms window=%.2fs\\n",
+ 				samples, totalUs / samples / 1000.0, maxUs / 1000.0,
+ 				totalUs / 1000.0, windowUs / 1000000.0);
+ 			windowStart = now;
+ 			totalUs = 0.0;
+ 			maxUs = 0.0;
+ 			samples = 0;
+ 		}
+ 	}
+
+ private:
+ 	bool m_enabled;
+ 	std::chrono::steady_clock::time_point m_start;
+ };
+
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -523,6 +574,7 @@ StateReturnType DozerActionDoActionState::update()
 			// only do the build if we've moved into the dock position
 			if( dozerAI->getBuildSubTask() == DOZER_DO_BUILD_AT_DOCK )
 			{
+				GXDozerBuildPerfScope gxDozerBuildPerf;
 
 				// the builder is now actively constructing something
 				dozer->setModelConditionState( MODELCONDITION_ACTIVELY_CONSTRUCTING );
