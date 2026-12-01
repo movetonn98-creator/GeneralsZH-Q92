@@ -1,12 +1,10 @@
 #!/bin/bash
-# Fetch a prebuilt Mesa Turnip driver (adrenotools ADPKG format) and stage it
-# for bundling into the APK as the default fallback Vulkan driver.
+# Fetch the pinned Mesa Turnip driver (adrenotools ADPKG format) and stage it
+# as the mandatory Vulkan ICD for the Q92 Turnip-only test APK.
 #
-# This is ONLY a fallback: TryLoadCustomVulkanDriver() in SDL3Main.cpp only
-# picks it up if custom_driver.cfg isn't already set (no user-imported driver)
-# AND the device's stock driver reports less than Vulkan 1.3. It's a no-op on
-# Mali/PowerVR/anything non-Adreno, and a no-op on Adreno phones whose stock
-# driver already handles 1.3 -- see SetupActivity.applyRecommendedDriverIfNeeded().
+# SetupActivity installs this exact package and SDL3Main.cpp refuses to launch
+# if it is missing. The libadrenotools hook is patched to never fall back to
+# Android's stock Qualcomm Vulkan implementation.
 #
 # Pinned release: same build validated in the wild by the fadi-labib/
 # Generals-Android community port (v25.3.0-rc.11, targets Adreno 6xx/7xx).
