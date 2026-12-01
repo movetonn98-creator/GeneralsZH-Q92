@@ -66,6 +66,6 @@ fi
 mkdir -p "$(dirname "${DEST}")"
 rm -rf "${DEST}"
 mkdir -p "${DEST}"
-cp "${META_FILE}" "${DRIVER_SRC_DIR}/${LIBRARY_NAME}" "${DEST}/"
+cp -R "${DRIVER_SRC_DIR}/." "${DEST}/"
 printf '%s\n' "${TURNIP_VERSION}" > "${DEST}/turnip-version.txt"
 echo "==> Staged Turnip ${TURNIP_VERSION} (${LIBRARY_NAME}) at ${DEST}"
