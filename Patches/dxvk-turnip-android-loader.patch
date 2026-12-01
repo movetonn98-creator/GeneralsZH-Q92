@@ -129,7 +129,7 @@ diff --git a/src/wsi/sdl3/wsi_window_sdl3.cpp b/src/wsi/sdl3/wsi_window_sdl3.cpp
 diff --git a/src/d3d8/d3d8.sym b/src/d3d8/d3d8.sym
 --- a/src/d3d8/d3d8.sym
 +++ b/src/d3d8/d3d8.sym
-@@ -5,3 +5,4 @@
+@@ -5,2 +5,3 @@
      DebugSetMute;
      Direct3DCreate8;
 +    dxvkSetVulkanGetInstanceProcAddr;
@@ -137,7 +137,7 @@ diff --git a/src/d3d8/d3d8.sym b/src/d3d8/d3d8.sym
 diff --git a/src/wsi/meson.build b/src/wsi/meson.build
 --- a/src/wsi/meson.build
 +++ b/src/wsi/meson.build
-@@ -15,11 +15,19 @@ wsi_deps = [ dep_displayinfo ]
+@@ -15,10 +15,18 @@ wsi_deps = [ dep_displayinfo ]
  if platform == 'windows'
    lib_setupapi = cpp.find_library('setupapi')
    wsi_deps += [ lib_setupapi ]
