@@ -57,6 +57,8 @@
 #if defined(__ANDROID__)
 // GeneralsX @build Android port GLES experiment - declares Direct3DCreate8_GLES
 #include "d3d8gles.h"
+#include <vulkan/vulkan.h>
+extern "C" PFN_vkGetInstanceProcAddr GeneralsX_GetTurnipVkGetInstanceProcAddr();
 #endif
 // GeneralsX @build BenderAI 10/02/2026 - Need LoadLibrary/GetProcAddress/FreeLibrary for dynamic loading
 #include "module_compat.h"
@@ -816,6 +818,27 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 				fprintf(stderr, "FATAL: DX8Wrapper::Init() - Direct3DCreate8 export missing from DXVK\n");
 				return false;
 			}
+
+			// libadrenotools returns a private hooked Vulkan loader, but DXVK's
+			// default LibraryLoader would otherwise open the stock system
+			// libvulkan.so. Inject the exact vkGetInstanceProcAddr from that
+			// private loader before Direct3DCreate8 constructs DxvkInstance.
+			PFN_vkGetInstanceProcAddr turnipGetInstanceProcAddr =
+				GeneralsX_GetTurnipVkGetInstanceProcAddr();
+			if (turnipGetInstanceProcAddr == nullptr) {
+				fprintf(stderr, "FATAL: Turnip vkGetInstanceProcAddr was not provided by SDL3Main\n");
+				return false;
+			}
+			using SetVulkanProcAddrFn = void (*)(PFN_vkGetInstanceProcAddr);
+			auto setVulkanProcAddr = reinterpret_cast<SetVulkanProcAddrFn>(
+				GetProcAddress(D3D8Lib, "dxvkSetVulkanGetInstanceProcAddr"));
+			if (setVulkanProcAddr == nullptr) {
+				fprintf(stderr, "FATAL: DXVK custom Vulkan dispatch setter is missing\n");
+				return false;
+			}
+			setVulkanProcAddr(turnipGetInstanceProcAddr);
+			fprintf(stderr, "INFO: DXVK now uses injected Turnip vkGetInstanceProcAddr=%p\n",
+			        reinterpret_cast<void *>(turnipGetInstanceProcAddr));
 		}
 #elif defined(__APPLE__)
 		fprintf(stderr, "DEBUG: DX8Wrapper::Init() - Loading libdxvk_d3d8.dylib (Apple)...\n");
