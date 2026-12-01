@@ -364,6 +364,26 @@ static bool TryLoadCustomVulkanDriver(const char *internalPath)
 		fprintf(stderr, "FATAL: Turnip driver directory missing: %s\n", driverDir);
 		return false;
 	}
+	char versionPath[1024];
+	snprintf(versionPath, sizeof(versionPath), "%sturnip-version.txt", driverDir);
+	FILE *versionFile = fopen(versionPath, "r");
+	char turnipVersion[96] = {0};
+	bool pinnedTurnip = versionFile != nullptr
+		&& fgets(turnipVersion, sizeof(turnipVersion), versionFile) != nullptr;
+	if (versionFile != nullptr)
+		fclose(versionFile);
+	if (pinnedTurnip) {
+		size_t versionLen = strlen(turnipVersion);
+		while (versionLen > 0 && (turnipVersion[versionLen - 1] == '\n'
+		       || turnipVersion[versionLen - 1] == '\r')) {
+			turnipVersion[--versionLen] = '\0';
+		}
+		pinnedTurnip = strcmp(turnipVersion, "v25.3.0-rc.11") == 0;
+	}
+	if (!pinnedTurnip) {
+		fprintf(stderr, "FATAL: driver package is not the pinned Mesa Turnip v25.3.0-rc.11\n");
+		return false;
+	}
 
 	// hookLibDir MUST be exactly what ApplicationInfo.nativeLibraryDir
 	// returns -- it contains a random per-install path component on modern
@@ -421,6 +441,10 @@ static bool TryLoadCustomVulkanDriver(const char *internalPath)
 		        probePath.c_str(), probeResult, probeResult == 0 ? 0 : errno,
 		        probeResult == 0 ? "ok" : strerror(errno),
 		        android_get_device_api_level());
+		if (probeResult != 0 || !S_ISREG(probeBuf.st_mode)) {
+			fprintf(stderr, "FATAL: pinned Turnip library is missing or not a regular file: %s\n", probePath.c_str());
+			return false;
+		}
 	}
 	void *lib = adrenotools_open_libvulkan(
 		RTLD_NOW,
