@@ -685,7 +685,11 @@ public class SetupActivity extends Activity {
         }
         new Thread(() -> {
             final android.content.Context app = getApplicationContext();
-            final UpdateManager.Result r = UpdateManager.check(app, true);
+            // This Turnip-only test APK deliberately ships a different native-library set
+            // (no ANGLE) from the public release channel. Do not offer/download its engine
+            // builds: their requires_libs hashes target the ANGLE release APK. Signed config
+            // and support updates are still applied by check(..., false).
+            final UpdateManager.Result r = UpdateManager.check(app, false);
             runOnUiThread(() -> {
                 updateCheckRunning = false;
                 refreshUpdatesStatus();
