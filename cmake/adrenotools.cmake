@@ -7,11 +7,8 @@
 # TryLoadCustomVulkanDriver() in SDL3Main.cpp must run before SDL's Vulkan
 # loader so the Turnip hook is installed first.
 #
-# This is Adreno-only: Turnip has no Mali backend, so it cannot help phones
-# whose GPU is Mali (e.g. the Mali-G76 case documented in SDL3Main.cpp).
-# What it DOES help: Adreno phones whose stock driver reports Vulkan 1.1/1.2
-# while DXVK 2.6 needs 1.3 -- exactly the ceiling AndroidManifest.xml's
-# uses-feature currently documents.
+# This experiment is intentionally limited to the LG Q92 / Adreno 620.
+# Setup and native startup reject other GPUs rather than selecting another ICD.
 #
 # custom_driver.cfg is now always populated with the one bundled Turnip build
 # by SetupActivity.applyRecommendedDriverIfNeeded(). The native loader refuses
