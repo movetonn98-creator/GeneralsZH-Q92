@@ -41,7 +41,13 @@ if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
     echo "ERROR: ANDROID_NDK_HOME must be set (for NDK tools and libc++_shared.so)."
     exit 1
 fi
-READELF="$(find "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt" -name llvm-readelf -type f -print -quit)"
+READELF=""
+for candidate in "${ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/*/bin/llvm-readelf; do
+    if [[ -x "${candidate}" ]]; then
+        READELF="${candidate}"
+        break
+    fi
+done
 if [[ -z "${READELF}" || ! -x "${READELF}" ]]; then
     echo "ERROR: NDK llvm-readelf not found under ${ANDROID_NDK_HOME}"
     exit 1
