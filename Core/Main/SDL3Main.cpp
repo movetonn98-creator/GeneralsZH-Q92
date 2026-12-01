@@ -361,8 +361,7 @@ static bool TryLoadCustomVulkanDriver(const char *internalPath)
 	// feature was added.
 	snprintf(driverDir, sizeof(driverDir), "%s/custom_driver/", internalPath);
 	if (access(driverDir, R_OK) != 0) {
-		fprintf(stderr, "FATAL: Turnip driver directory missing: %s\n",
-		        driverName, driverDir);
+		fprintf(stderr, "FATAL: Turnip driver directory missing: %s\n", driverDir);
 		return false;
 	}
 
