@@ -410,7 +410,7 @@ static bool TryLoadCustomVulkanDriver(const char *internalPath)
 		return false;
 	}
 
-	void *mappingHandle = nullptr;
+	// GPU mapping import is disabled; libadrenotools requires userMappingHandle=nullptr.
 	// GeneralsX @bugfix Android port 01/08/2026 The trailing-slash fix above
 	// (commit 453bb4ec6) didn't resolve the real-device failure -- still
 	// "(none)" from dlerror() after that fix too, meaning either the stat()
@@ -442,7 +442,7 @@ static bool TryLoadCustomVulkanDriver(const char *internalPath)
 		driverDir,
 		driverName,
 		/* fileRedirectDir */ nullptr,
-		&mappingHandle);
+		/* userMappingHandle: requires ADRENOTOOLS_DRIVER_GPU_MAPPING_IMPORT */ nullptr);
 
 	if (lib == nullptr) {
 		// GeneralsX @bugfix Android port 01/08/2026 adrenotools_open_libvulkan()
