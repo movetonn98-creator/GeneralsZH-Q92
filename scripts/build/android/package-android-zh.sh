@@ -135,13 +135,10 @@ for entry in "${RUNTIME_LIB_CANDIDATES[@]}"; do
     cp "${src}" "${JNILIBS}/"
 done
 
-# libadrenotools' hook shims (cmake/adrenotools.cmake). Not DT_NEEDED by
-# libmain.so -- adrenotools_open_libvulkan() dlopen()s these by path only
-# when a user has actually imported a custom driver via the Setup app's
-# "Custom Vulkan Driver" section, and that path is required to equal
-# nativeLibraryDir (i.e. this jniLibs directory). Package them unconditionally
-# so the feature works the first time someone imports a driver, without
-# needing a rebuild.
+# libadrenotools hook shims (cmake/adrenotools.cmake). Not DT_NEEDED by
+# libmain.so -- adrenotools_open_libvulkan() loads them by path from the app's
+# nativeLibraryDir to redirect Android's Vulkan loader to the bundled Turnip
+# ICD. They are mandatory in this Turnip-only profile.
 declare -a ADRENOTOOLS_HOOK_LIBS=(
     "libmain_hook.so"
     "libfile_redirect_hook.so"
@@ -276,11 +273,9 @@ UseShadowVolumes = yes
 EOF
 fi
 
-# Default Vulkan driver (Mesa Turnip, K11MCH1/AdrenoToolsDrivers) -- fallback
-# for Adreno phones whose stock driver reports less than Vulkan 1.3 (DXVK
-# 2.6's floor). SetupActivity.applyRecommendedDriverIfNeeded() only uses this
-# when the device actually needs it AND the user hasn't manually imported
-# their own driver; a no-op everywhere else, including all non-Adreno GPUs.
+# Mandatory Vulkan driver for the Q92 Turnip-only test APK (Mesa Turnip,
+# K11MCH1/AdrenoToolsDrivers). The APK build fails if this exact version
+# isn't staged; there is no Qualcomm stock-driver fallback in this profile.
 # Lives in its own top-level assets/ folder (not gamedata/): it's extracted
 # to app-private internal storage, not the user's external game-data folder.
 if [[ ! -f "${STAGING}/default_driver/meta.json" \
