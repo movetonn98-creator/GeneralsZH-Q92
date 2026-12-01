@@ -137,7 +137,7 @@ diff --git a/src/d3d8/d3d8.sym b/src/d3d8/d3d8.sym
 diff --git a/src/wsi/meson.build b/src/wsi/meson.build
 --- a/src/wsi/meson.build
 +++ b/src/wsi/meson.build
-@@ -15,12 +15,18 @@ wsi_deps = [ dep_displayinfo ]
+@@ -15,11 +15,19 @@ wsi_deps = [ dep_displayinfo ]
  if platform == 'windows'
    lib_setupapi = cpp.find_library('setupapi')
    wsi_deps += [ lib_setupapi ]
