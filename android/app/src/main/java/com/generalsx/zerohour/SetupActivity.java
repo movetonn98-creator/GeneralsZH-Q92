@@ -1918,7 +1918,9 @@ public class SetupActivity extends Activity {
     private static final String PREF_VULKAN_MOVED = "vulkan_moved_to_gles";
 
     private boolean isVulkanUnlocked() {
-        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_VULKAN_UNLOCKED, false);
+        // Show the experimental Vulkan choice on the LG Q92 test build only.
+        return isQ92Adreno620()
+            || getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_VULKAN_UNLOCKED, false);
     }
 
     private String[] renderBackendChoices() {
@@ -2090,6 +2092,11 @@ public class SetupActivity extends Activity {
     // cases are the same custom_driver.cfg/custom_driver/ that
     // TryLoadCustomVulkanDriver() in SDL3Main.cpp already reads).
     private static final String CUSTOM_DRIVER_AUTO_MARKER_NAME = "custom_driver.auto";
+    // Q92-only experiment: keep the already bundled, Adreno-6xx-tested Turnip
+    // driver active even when the stock driver advertises Vulkan 1.3. The
+    // existing auto marker stores this tag so app updates replace only our
+    // previous auto-installed driver; a manually imported driver is untouched.
+    private static final String Q92_TURNIP_TEST_VERSION = "q92-turnip-v25.3.0-r11-test1";
     // Bundled fallback driver (staged by scripts/build/android/fetch-turnip.sh
     // into this asset folder at build time) -- see applyRecommendedDriverIfNeeded().
     private static final String DEFAULT_DRIVER_ASSET_DIR = "default_driver";
@@ -2132,18 +2139,44 @@ public class SetupActivity extends Activity {
     // Setup launch (cheap no-op once satisfied) and again from
     // onClearCustomDriver() so "reset" actually restores the recommended
     // state instead of just going blank.
+    private boolean isQ92Adreno620() {
+        String gpu = detectGpuName();
+        return gpu != null && gpu.contains("Adreno") && gpu.contains("620");
+    }
+
     private void applyRecommendedDriverIfNeeded() {
         try {
-            if (new File(getFilesDir(), CUSTOM_DRIVER_CFG_NAME).isFile()) {
-                return;  // already configured (auto or user) -- leave it alone
+            File cfg = new File(getFilesDir(), CUSTOM_DRIVER_CFG_NAME);
+            File autoMarker = new File(getFilesDir(), CUSTOM_DRIVER_AUTO_MARKER_NAME);
+            boolean wasAutoInstalled = autoMarker.isFile();
+
+            // Never replace a driver the user imported manually.
+            if (cfg.isFile() && !wasAutoInstalled) {
+                return;
             }
-            if (deviceReportsVulkan13()) {
-                return;  // stock driver already handles what DXVK needs
+
+            // Experimental Vulkan path is deliberately limited to this test
+            // device. Unlike the normal recommendation, force bundled Turnip
+            // on Q92 even if Qualcomm reports Vulkan 1.3: API version alone
+            // does not prove DXVK's required feature set is exposed correctly.
+            if (!isQ92Adreno620()) {
+                return;
             }
+
+            // Preserve the already-installed test driver across Setup launches,
+            // but upgrade an older automatically installed driver on app update.
+            if (cfg.isFile() && wasAutoInstalled
+                    && Q92_TURNIP_TEST_VERSION.equals(readFirstLine(autoMarker))) {
+                return;
+            }
+
             File destDir = new File(getFilesDir(), CUSTOM_DRIVER_DIR_NAME);
             deleteRecursive(destDir);
+            cfg.delete();
+            autoMarker.delete();
+
             if (!copyDriverAssetTree(DEFAULT_DRIVER_ASSET_DIR, destDir)) {
-                return;  // no bundled driver in this build -- nothing to apply
+                return;  // no bundled driver in this build -- use stock driver
             }
             File metaFile = new File(destDir, "meta.json");
             if (!metaFile.isFile()) {
@@ -2161,16 +2194,17 @@ public class SetupActivity extends Activity {
                 deleteRecursive(destDir);
                 return;
             }
-            File cfg = new File(getFilesDir(), CUSTOM_DRIVER_CFG_NAME);
             try (java.io.FileWriter w = new java.io.FileWriter(cfg, false)) {
                 w.write(libraryName);
                 w.write("\n");
             }
-            new File(getFilesDir(), CUSTOM_DRIVER_AUTO_MARKER_NAME).createNewFile();
+            try (java.io.FileWriter w = new java.io.FileWriter(autoMarker, false)) {
+                w.write(Q92_TURNIP_TEST_VERSION);
+                w.write("\n");
+            }
         } catch (Exception e) {
             // Never let driver auto-selection take Setup down with it --
-            // worst case the phone's stock driver loads, same as before
-            // this feature existed.
+            // worst case the phone's stock driver loads as before.
         }
     }
 
