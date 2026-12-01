@@ -1,7 +1,7 @@
 diff --git a/src/hook/hook_impl.cpp b/src/hook/hook_impl.cpp
 --- a/src/hook/hook_impl.cpp
 +++ b/src/hook/hook_impl.cpp
-@@ -38,8 +38,17 @@
+@@ -38,5 +38,11 @@
  __attribute__((visibility("default"))) void *hook_android_dlopen_ext(const char *filename, int flags, const android_dlextinfo *extinfo) {
 -    auto fallback{[&]() {
 +    auto fallback{[&]() -> void * {
