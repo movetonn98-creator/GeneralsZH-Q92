@@ -2042,8 +2042,7 @@ public class SetupActivity extends Activity {
                 R.color.gzh_on_surface, R.color.gzh_surface_container_high);
         }
 
-        // GeneralsX @tweak Android port 18/10/2026 The Vulkan paragraphs only while Vulkan is offered
-        // (RENDER_BACKEND_CHOICES_NO_VULKAN): explaining a choice that is not on screen confuses.
+        // This APK exposes only Vulkan; the other renderer choices are intentionally absent.
         UiKit.helpText(content,
             "This experimental build is locked to Vulkan via bundled Mesa Turnip v25.3.0-rc.11. OpenGL ES and ANGLE are unavailable.");
     }
@@ -2080,13 +2079,11 @@ public class SetupActivity extends Activity {
     // cases are the same custom_driver.cfg/custom_driver/ that
     // TryLoadCustomVulkanDriver() in SDL3Main.cpp already reads).
     private static final String CUSTOM_DRIVER_AUTO_MARKER_NAME = "custom_driver.auto";
-    // Q92-only experiment: keep the already bundled, Adreno-6xx-tested Turnip
-    // driver active even when the stock driver advertises Vulkan 1.3. The
-    // existing auto marker stores this tag so app updates replace only our
-    // previous auto-installed driver; a manually imported driver is untouched.
+    // Q92-only test profile: this marker identifies the pinned Turnip package
+    // installed by this APK. Any custom driver left by an older install is
+    // replaced so it cannot shadow the test driver.
     private static final String Q92_TURNIP_TEST_VERSION = "q92-turnip-v25.3.0-r11-test1";
-    // Bundled fallback driver (staged by scripts/build/android/fetch-turnip.sh
-    // into this asset folder at build time) -- see applyRecommendedDriverIfNeeded().
+    // Mandatory bundled Turnip driver (staged by scripts/build/android/fetch-turnip.sh).
     private static final String DEFAULT_DRIVER_ASSET_DIR = "default_driver";
     private static final int REQUEST_IMPORT_DRIVER = 1002;
     private static final int REQUEST_MODS = 1004;
@@ -2657,8 +2654,7 @@ public class SetupActivity extends Activity {
 
         boolean first = true;
         for (int i = 0; i < DIAGNOSTIC_MARKERS.length; i++) {
-            // GeneralsX @tweak Android port 18/10/2026 The DXVK switches (HUD, validation, verbose
-            // log) do nothing under OpenGL ES, so they are shown only while Vulkan is offered.
+            // DXVK diagnostics are always relevant because this test APK is locked to Vulkan.
             if (DIAGNOSTIC_MARKERS[i].startsWith("dxvk_") && !isVulkanUnlocked()) {
                 diagnosticSwitches[i] = null;
                 continue;
