@@ -2124,11 +2124,8 @@ extern "C" void d3d8gles_resize(int w, int h)
 }
 
 // ---------------------------------------------------------------------------
-// Entry point. Named distinctly from the real Direct3DCreate8 (unlike the
-// web port, which statically links this as the *only* D3D8 implementation
-// in the binary) because on Android this coexists in the same libmain.so
-// with DXVK's dlopen'd libdxvk_d3d8.so, which exports its own
-// Direct3DCreate8 -- see DX8Wrapper::Init's backend switch in dx8wrapper.cpp.
+// Legacy GLES entry point retained for link compatibility. The Q92
+// Turnip-only DX8Wrapper no longer calls this function.
 // ---------------------------------------------------------------------------
 
 extern "C" IDirect3D8 *WINAPI Direct3DCreate8_GLES(UINT sdkVersion)
