@@ -49,79 +49,19 @@
 #include "gles_pipeline.h"
 
 #if defined(__ANDROID__)
-// GeneralsX @build Android port render-backend picker 07/09/2026 - see
-// d3d8gles.h's comment on d3d8gles_ShouldUseVulkanBackend()/
-// d3d8gles_ShouldUseANGLE() for why this lives here instead of being
-// duplicated per-caller. Reads <internalPath>/render_backend.cfg (written by
-// SetupActivity.java's "Render Backend" picker; one line: "vulkan", "gles",
-// or "gles_angle"), falling back to the GENERALSX_RENDER_BACKEND/
-// GENERALSX_GLES_ANGLE env vars this experiment used before that picker
-// existed (kept working for manual/dev testing without a rebuild). Each
-// value is read once and cached -- Setup only ever writes this file before
-// the game process starts, never while it's running.
-static const char *ReadRenderBackendConfigFile()
-{
-	static bool s_read = false;
-	static char s_value[32] = {0};
-	if (!s_read) {
-		s_read = true;
-		const char *internalPath = SDL_GetAndroidInternalStoragePath();
-		if (internalPath != nullptr) {
-			char cfgPath[1024];
-			snprintf(cfgPath, sizeof(cfgPath), "%s/render_backend.cfg", internalPath);
-			FILE *cfg = fopen(cfgPath, "r");
-			if (cfg != nullptr) {
-				if (fgets(s_value, sizeof(s_value), cfg) != nullptr) {
-					size_t len = strlen(s_value);
-					while (len > 0 && (s_value[len - 1] == '\n' || s_value[len - 1] == '\r')) {
-						s_value[--len] = '\0';
-					}
-				}
-				fclose(cfg);
-			}
-		}
-		// GeneralsX @bugfix Android port 08/30/2026 Cheap, permanent
-		// diagnostic: which render backend actually got resolved, and from
-		// where. Added while chasing a vertical-flip report where the
-		// higher-level "Vulkan vs GLES" log line (SDL3Main.cpp) didn't
-		// distinguish ANGLE from the system driver, leaving no way to tell
-		// from a device log whether ANGLE came from an explicit choice or
-		// this file being missing/unreadable.
-		fprintf(stderr, "[d3d8gles] render_backend.cfg resolved to: %s\n",
-			s_value[0] != '\0' ? s_value : "(unset -- falling back to env vars/defaults)");
-	}
-	return s_value[0] != '\0' ? s_value : nullptr;
-}
-
+// Q92 Turnip-only test profile. There is no runtime backend picker or
+// environment override in this build: the SDL window and D3D8 implementation
+// must both use DXVK/Vulkan. ANGLE and native GLES are deliberately unreachable.
 extern "C" bool d3d8gles_ShouldUseVulkanBackend()
 {
-	const char *configured = ReadRenderBackendConfigFile();
-	if (configured != nullptr) {
-		return strcmp(configured, "vulkan") == 0;
-	}
-	const char *backend = getenv("GENERALSX_RENDER_BACKEND");
-	return backend != nullptr && strcmp(backend, "vulkan") == 0;
+	return true;
 }
 
 extern "C" bool d3d8gles_ShouldUseANGLE()
 {
-	const char *configured = ReadRenderBackendConfigFile();
-	if (configured != nullptr) {
-		return strcmp(configured, "gles_angle") == 0;
-	}
-	// Q92 ANGLE stability profile: when neither the Setup picker nor the
-	// legacy environment override specifies a backend, prefer ANGLE. The LG
-	// Q92 Adreno 620 device test showed substantially smoother gameplay with
-	// ANGLE than with the vendor GLES driver. Explicit render_backend.cfg
-	// choices ("gles", "gles_angle", "vulkan") and the legacy environment
-	// override still take precedence, so this default never blocks rollback.
-	const char *v = getenv("GENERALSX_GLES_ANGLE");
-	if (v != nullptr)
-		return strcmp(v, "0") != 0;
-	fprintf(stderr, "[d3d8gles] Q92 ANGLE profile: defaulting to ANGLE (no explicit backend selected)\\n");
-	return true;
+	return false;
 }
-#endif // __ANDROID__
+
 
 // ---------------------------------------------------------------------------
 // Helpers
