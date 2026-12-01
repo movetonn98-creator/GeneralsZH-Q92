@@ -295,13 +295,10 @@ jobs:
           # ninja -k 0: keep going past failures so ONE run surfaces every
           # cross-compile error in the 1.6M-LOC engine instead of one per
           # round-trip; the exit code still fails the step when anything broke.
-          # main_hook/file_redirect_hook/gsl_alloc_hook/hook_impl
-          # (cmake/adrenotools.cmake): dlopen()'d by path at runtime, not a
-          # link-time dependency of z_generals, so a targeted build skips them
-          # unless named explicitly -- package-android-zh.sh's jniLibs staging
-          # requires all four to already exist.
+          # ByteHook and the Android Turnip HAL adapter are runtime-loaded
+          # libraries, so build them explicitly alongside libmain and DXVK.
           cmake --build build/${{ env.PRESET }} --target z_generals dxvk_d3d8_install \
-            main_hook file_redirect_hook gsl_alloc_hook hook_impl -- -k 0 2>&1 | tee logs/build_android.log
+            bytehook turnip_hal -- -k 0 2>&1 | tee logs/build_android.log
           ccache --show-stats
 
       - name: Verify artifacts
@@ -344,6 +341,9 @@ jobs:
           done
           [ "$READELF_OK" = "1" ] || { echo "::error::libmain.so is not AArch64"; exit 1; }
           for lib in libdxvk_d3d8.so libdxvk_d3d9.so; do
+            [ -f "build/${{ env.PRESET }}/$lib" ] || { echo "::error::$lib missing"; exit 1; }
+          done
+          for lib in turnip-hal/libbytehook.so turnip-hal/libturnip_hal.so; do
             [ -f "build/${{ env.PRESET }}/$lib" ] || { echo "::error::$lib missing"; exit 1; }
           done
           strings "build/${{ env.PRESET }}/libdxvk_d3d9.so" | grep -q Sdl3WsiDriver || {
@@ -412,12 +412,7 @@ jobs:
                      "build/${{ env.PRESET }}/_deps/sdl3-build/libSDL3.so" \
                      "build/${{ env.PRESET }}/_deps/sdl3_image-build/libSDL3_image.so" \
                      "build/${{ env.PRESET }}/_deps/openal_soft-build/libopenal.so" \
-                     "build/${{ env.PRESET }}/libgamespy.so" \
-                     "build/${{ env.PRESET }}/_deps/adrenotools-build/libadrenotools.so" \
-                     "build/${{ env.PRESET }}/_deps/adrenotools-build/src/hook/libgsl_alloc_hook.so" \
-                     "build/${{ env.PRESET }}/_deps/adrenotools-build/src/hook/libhook_impl.so" \
-                     "build/${{ env.PRESET }}/_deps/adrenotools-build/src/hook/libmain_hook.so" \
-                     "build/${{ env.PRESET }}/_deps/adrenotools-build/src/hook/libfile_redirect_hook.so"; do
+                     "build/${{ env.PRESET }}/libgamespy.so"; do
             [ -f "$lib" ] && "$STRIP" --strip-unneeded "$lib"
           done
 

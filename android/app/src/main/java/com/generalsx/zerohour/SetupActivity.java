@@ -2065,7 +2065,7 @@ public class SetupActivity extends Activity {
 
     // GeneralsX @feature Android port 10/07/2026 Optional custom Vulkan
     // driver (e.g. Mesa Turnip for Adreno GPUs), loaded natively via
-    // libadrenotools -- see TryLoadCustomVulkanDriver() in SDL3Main.cpp.
+    // Native Vulkan dispatch is provided by the direct Turnip HAL adapter.
     // Package format matches the convention Winlator/AetherSX2/PPSSPP all
     // use: a .zip containing meta.json (schemaVersion/name/description/
     // author/packageVersion/vendor/driverVersion/minApi/libraryName) plus
@@ -2288,7 +2288,7 @@ public class SetupActivity extends Activity {
             Toast.LENGTH_SHORT).show();
     }
 
-    // customDriverDir passed to adrenotools_open_libvulkan() MUST NOT be on
+    // The raw ICD is bundled in nativeLibraryDir; no custom driver directory is used.
     // sdcard/external storage (dlopen refuses world-writable paths) -- unzip
     // straight into getFilesDir() (app-private internal storage), the same
     // directory SDL_GetAndroidInternalStoragePath() resolves to in native code.

@@ -55,12 +55,15 @@
 #include <string>
 #endif
 #if defined(__ANDROID__)
-// GeneralsX @feature Android port 10/07/2026 Optional custom Vulkan driver
-// loading (Adreno/Turnip), see TryLoadCustomVulkanDriver() below.
-#include <jni.h>
+// Direct Turnip ICD loading through an app-private Android Vulkan HAL adapter.
 #include <dlfcn.h>
-#include <adrenotools/driver.h>
-#include <android/api-level.h>
+#include <android/dlext.h>
+#include <atomic>
+#include <cstring>
+#include <cstdint>
+#include <cstdio>
+#include <string.h>
+#include <vector>
 #include <vulkan/vulkan.h>
 // GeneralsX @build Android port render-backend picker 07/09/2026 -
 // d3d8gles_ShouldUseVulkanBackend()/d3d8gles_ShouldUseANGLE(), see UseVulkanBackend()/UseANGLE() below.
@@ -276,14 +279,35 @@ static void FilterPipeWireOpenAL()
 }
 
 #if defined(__ANDROID__)
-// adrenotools cannot replace a Vulkan ICD that Android/HWUI has already
-// loaded into this process. Detect a preloaded vendor driver and refuse to
-// continue rather than accidentally running on Qualcomm stock Vulkan.
+using BytehookHookedFn = void (*)(void *, int, const char *, const char *, void *, void *, void *);
+using BytehookInitFn = int (*)(int, bool);
+using BytehookHookPartialFn = void *(*)(bool (*)(const char *, void *), void *, const char *, const char *, void *, BytehookHookedFn, void *);
+using BytehookGetPrevFuncFn = void *(*)(void *);
+using BytehookPopStackFn = void (*)(void *);
+using BytehookGetModeFn = int (*)();
+using AndroidDlopenExtFn = void *(*)(const char *, int, const android_dlextinfo *);
+using TurnipHalSetGipaFn = int (*)(PFN_vkGetInstanceProcAddr);
+using TurnipHalGetOpenCountFn = uint32_t (*)();
+
+static void *g_turnipDriverHandle = nullptr;
+static void *g_turnipHalHandle = nullptr;
+static void *g_bytehookHandle = nullptr;
+static void *g_systemVulkanLoader = nullptr;
+static BytehookGetPrevFuncFn g_bytehookGetPrevFunc = nullptr;
+static BytehookPopStackFn g_bytehookPopStack = nullptr;
+static BytehookGetModeFn g_bytehookGetMode = nullptr;
+static TurnipHalGetOpenCountFn g_turnipHalGetOpenCount = nullptr;
+static std::atomic<int> g_turnipDlopenHookStatus{-1};
+static std::atomic<bool> g_turnipDlopenHookApplied{false};
+static std::atomic<unsigned> g_turnipRedirectCount{0};
+
 static bool HasPreloadedVendorVulkanDriver()
 {
 	FILE *maps = fopen("/proc/self/maps", "r");
-	if (maps == nullptr)
-		return false;
+	if (maps == nullptr) {
+		fprintf(stderr, "FATAL: cannot inspect /proc/self/maps before installing the Turnip HAL hook\n");
+		return true;
+	}
 	char line[1024];
 	while (fgets(line, sizeof(line), maps) != nullptr) {
 		const bool isVulkan = strstr(line, "vulkan") != nullptr;
@@ -291,7 +315,7 @@ static bool HasPreloadedVendorVulkanDriver()
 			|| strstr(line, "/odm/") != nullptr
 			|| strstr(line, "/system/vendor/") != nullptr;
 		if (isVulkan && isVendorPath) {
-			fprintf(stderr, "FATAL: vendor Vulkan ICD was loaded before Turnip hook: %s", line);
+			fprintf(stderr, "FATAL: vendor Vulkan ICD was loaded before Turnip HAL redirection: %s", line);
 			fclose(maps);
 			return true;
 		}
@@ -300,187 +324,276 @@ static bool HasPreloadedVendorVulkanDriver()
 	return false;
 }
 
-/**
- * TryLoadCustomVulkanDriver
- *
- * Load the APK's pinned Mesa Turnip v25.3.0-rc.11 through libadrenotools.
- * This Q92 test build is fail-closed: the hook and driver package must both
- * be present before SDL or DXVK can load Vulkan. The matching libadrenotools
- * patch refuses to fall back to Android's Qualcomm vendor ICD if Turnip fails.
- *
- * The hook must be installed before SDL_Vulkan_LoadLibrary() because DXVK's
- * separate Vulkan loader also dlopens libvulkan.so later in the process.
- */
-static void *g_turnipVulkanLoader = nullptr;
-static PFN_vkGetInstanceProcAddr g_turnipGetInstanceProcAddr = nullptr;
-
-extern "C" __attribute__((visibility("default")))
-PFN_vkGetInstanceProcAddr GeneralsX_GetTurnipVkGetInstanceProcAddr()
+static bool IsVulkanHalDriverName(const char *filename)
 {
-	return g_turnipGetInstanceProcAddr;
+	if (filename == nullptr)
+		return false;
+	const char *base = strrchr(filename, '/');
+	base = base != nullptr ? base + 1 : filename;
+	const size_t length = strlen(base);
+	return length > 10 && strncmp(base, "vulkan.", 7) == 0
+		&& strcmp(base + length - 3, ".so") == 0;
 }
 
-static bool TryLoadCustomVulkanDriver(const char *internalPath)
+static bool TurnipVulkanLoaderCallerFilter(const char *callerPath, void *)
 {
-	char cfgPath[1024];
-	snprintf(cfgPath, sizeof(cfgPath), "%s/custom_driver.cfg", internalPath);
-	FILE *cfg = fopen(cfgPath, "r");
-	if (cfg == nullptr) {
-		fprintf(stderr, "FATAL: Turnip-only build has no staged driver config\n");
+	if (callerPath == nullptr)
 		return false;
-	}
-	char driverName[256] = {0};
-	bool haveDriverName = (fgets(driverName, sizeof(driverName), cfg) != nullptr);
-	fclose(cfg);
-	if (!haveDriverName) {
-		fprintf(stderr, "FATAL: Turnip driver config is empty\n");
-		return false;
-	}
-	size_t len = strlen(driverName);
-	while (len > 0 && (driverName[len - 1] == '\n' || driverName[len - 1] == '\r')) {
-		driverName[--len] = '\0';
-	}
-	if (len == 0) {
-		fprintf(stderr, "FATAL: Turnip driver library name is empty\n");
-		return false;
-	}
+	const char *base = strrchr(callerPath, '/');
+	base = base != nullptr ? base + 1 : callerPath;
+	return strcmp(base, "libvulkan.so") == 0;
+}
 
-	char driverDir[1024];
-	// GeneralsX @bugfix Android port 01/08/2026 adrenotools_open_libvulkan()
-	// internally does `std::string(customDriverDir) + customDriverName` with
-	// NO separator inserted (driver.cpp, right before the pre-flight stat()
-	// check) -- customDriverDir must already carry its own trailing slash, or
-	// the concatenated path is garbage (".../custom_driverlibvulkan_x.so"
-	// instead of ".../custom_driver/libvulkan_x.so") and stat() fails before
-	// dlopen() is ever reached, which is exactly why adding a dlerror() log
-	// to the failure path earlier showed "(none)" -- the failure was a plain
-	// ENOENT from stat(), never a dlopen() error at all. This has silently
-	// broken every custom-driver (Turnip) import on Android since the
-	// feature was added.
-	snprintf(driverDir, sizeof(driverDir), "%s/custom_driver/", internalPath);
-	if (access(driverDir, R_OK) != 0) {
-		fprintf(stderr, "FATAL: Turnip driver directory missing: %s\n", driverDir);
-		return false;
-	}
-	char versionPath[1024];
-	snprintf(versionPath, sizeof(versionPath), "%sturnip-version.txt", driverDir);
-	FILE *versionFile = fopen(versionPath, "r");
-	char turnipVersion[96] = {0};
-	bool pinnedTurnip = versionFile != nullptr
-		&& fgets(turnipVersion, sizeof(turnipVersion), versionFile) != nullptr;
-	if (versionFile != nullptr)
-		fclose(versionFile);
-	if (pinnedTurnip) {
-		size_t versionLen = strlen(turnipVersion);
-		while (versionLen > 0 && (turnipVersion[versionLen - 1] == '\n'
-		       || turnipVersion[versionLen - 1] == '\r')) {
-			turnipVersion[--versionLen] = '\0';
-		}
-		pinnedTurnip = strcmp(turnipVersion, "v25.3.0-rc.11") == 0;
-	}
-	if (!pinnedTurnip) {
-		fprintf(stderr, "FATAL: driver package is not the pinned Mesa Turnip v25.3.0-rc.11\n");
-		return false;
-	}
-
-	// hookLibDir MUST be exactly what ApplicationInfo.nativeLibraryDir
-	// returns -- it contains a random per-install path component on modern
-	// Android and cannot be hardcoded, so fetch it via JNI from the JVM side
-	// the app is already running in (SDLActivity).
-	JNIEnv *jni = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
-	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
-	if (jni == nullptr || activity == nullptr) {
-		fprintf(stderr, "FATAL: no JNI environment for Turnip driver hook\n");
-		return false;
-	}
-
-	std::string hookLibDir;
+class BytehookStackScope
+{
+public:
+	explicit BytehookStackScope(void *returnAddress) : m_returnAddress(returnAddress) {}
+	~BytehookStackScope()
 	{
-		jclass activityClass = jni->GetObjectClass(activity);
-		jmethodID getApplicationInfo = jni->GetMethodID(
-			activityClass, "getApplicationInfo", "()Landroid/content/pm/ApplicationInfo;");
-		jobject appInfo = jni->CallObjectMethod(activity, getApplicationInfo);
-		jclass appInfoClass = jni->GetObjectClass(appInfo);
-		jfieldID nativeLibraryDirField = jni->GetFieldID(appInfoClass, "nativeLibraryDir", "Ljava/lang/String;");
-		jstring nativeLibraryDirStr = static_cast<jstring>(jni->GetObjectField(appInfo, nativeLibraryDirField));
-		if (nativeLibraryDirStr != nullptr) {
-			const char *chars = jni->GetStringUTFChars(nativeLibraryDirStr, nullptr);
-			if (chars != nullptr) {
-				hookLibDir = chars;
-				jni->ReleaseStringUTFChars(nativeLibraryDirStr, chars);
-			}
-			jni->DeleteLocalRef(nativeLibraryDirStr);
-		}
-		jni->DeleteLocalRef(appInfo);
-		jni->DeleteLocalRef(appInfoClass);
-		jni->DeleteLocalRef(activityClass);
+		if (g_bytehookGetMode != nullptr && g_bytehookPopStack != nullptr
+			&& g_bytehookGetMode() == 0)
+			g_bytehookPopStack(m_returnAddress);
 	}
-	if (hookLibDir.empty()) {
-		fprintf(stderr, "FATAL: could not resolve nativeLibraryDir for Turnip hook\n");
+private:
+	void *m_returnAddress;
+};
+
+static void *TurnipAndroidDlopenExtProxy(const char *filename, int flags,
+	const android_dlextinfo *extinfo)
+{
+	BytehookStackScope stackScope(__builtin_return_address(0));
+	if (IsVulkanHalDriverName(filename)) {
+		if (g_turnipHalHandle == nullptr) {
+			fprintf(stderr, "FATAL: Android requested '%s' before the Turnip HAL adapter was loaded\n",
+				filename != nullptr ? filename : "(null)");
+			return nullptr;
+		}
+		g_turnipRedirectCount.fetch_add(1);
+		fprintf(stderr, "INFO: TURNIP-DIRECT: redirected Android Vulkan HAL load '%s' to app-private Turnip adapter\n",
+			filename);
+		return g_turnipHalHandle;
+	}
+	auto previous = g_bytehookGetPrevFunc != nullptr
+		? reinterpret_cast<AndroidDlopenExtFn>(
+			g_bytehookGetPrevFunc(reinterpret_cast<void *>(TurnipAndroidDlopenExtProxy)))
+		: nullptr;
+	if (previous == nullptr) {
+		fprintf(stderr, "FATAL: ByteHook could not resolve previous android_dlopen_ext\n");
+		return nullptr;
+	}
+	return previous(filename, flags, extinfo);
+}
+
+static void TurnipDlopenHookCallback(void *, int status, const char *callerPath,
+	const char *symbolName, void *, void *previousFunction, void *)
+{
+	g_turnipDlopenHookStatus.store(status);
+	g_turnipDlopenHookApplied.store(status == 0);
+	fprintf(stderr, "INFO: ByteHook Turnip redirect hook: status=%d caller=%s symbol=%s previous=%p\n",
+		status, callerPath != nullptr ? callerPath : "(null)",
+		symbolName != nullptr ? symbolName : "(null)", previousFunction);
+}
+
+static bool TryLoadDirectTurnipDriver()
+{
+	g_turnipDriverHandle = dlopen("libvulkan_freedreno.so", RTLD_NOW | RTLD_LOCAL);
+	if (g_turnipDriverHandle == nullptr) {
+		const char *error = dlerror();
+		fprintf(stderr, "FATAL: direct dlopen(libvulkan_freedreno.so) failed: %s\n",
+			error != nullptr ? error : "(no dlerror)");
+		return false;
+	}
+	auto driverGipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(
+		dlsym(g_turnipDriverHandle, "vk_icdGetInstanceProcAddr"));
+	if (driverGipa == nullptr) {
+		fprintf(stderr, "FATAL: libvulkan_freedreno.so does not export vk_icdGetInstanceProcAddr\n");
 		return false;
 	}
 
-	// GPU mapping import is disabled; libadrenotools requires userMappingHandle=nullptr.
-	// GeneralsX @bugfix Android port 01/08/2026 The trailing-slash fix above
-	// (commit 453bb4ec6) didn't resolve the real-device failure -- still
-	// "(none)" from dlerror() after that fix too, meaning either the stat()
-	// pre-check still isn't finding the file for some OTHER reason, or the
-	// failure is actually happening at one of adrenotools' EARLIER,
-	// dlopen()-independent bail-outs (driver.cpp: linkernsbypass_load_status()
-	// failing "probably means we're on api < 28", or the isolated-namespace
-	// creation/linking step) -- both return nullptr just as silently as the
-	// stat() check does. Replicate adrenotools' own concatenation and stat()
-	// here, and log the device API level, to see exactly which one it is.
-	{
-		std::string probePath = std::string(driverDir) + driverName;
-		struct stat probeBuf{};
-		int probeResult = stat(probePath.c_str(), &probeBuf);
-		fprintf(stderr, "INFO: TryLoadCustomVulkanDriver probe: path='%s' stat=%d (errno=%d: %s) apiLevel=%d\n",
-		        probePath.c_str(), probeResult, probeResult == 0 ? 0 : errno,
-		        probeResult == 0 ? "ok" : strerror(errno),
-		        android_get_device_api_level());
-		if (probeResult != 0 || !S_ISREG(probeBuf.st_mode)) {
-			fprintf(stderr, "FATAL: pinned Turnip library is missing or not a regular file: %s\n", probePath.c_str());
+	using NegotiateLoaderInterfaceFn = VkResult (*)(uint32_t *);
+	auto negotiate = reinterpret_cast<NegotiateLoaderInterfaceFn>(
+		dlsym(g_turnipDriverHandle, "vk_icdNegotiateLoaderICDInterfaceVersion"));
+	if (negotiate != nullptr) {
+		uint32_t interfaceVersion = 5;
+		const VkResult negotiateResult = negotiate(&interfaceVersion);
+		if (negotiateResult != VK_SUCCESS || interfaceVersion < 3) {
+			fprintf(stderr, "FATAL: Turnip ICD loader-interface negotiation failed: VkResult=%d version=%u\n",
+				negotiateResult, interfaceVersion);
 			return false;
 		}
+		fprintf(stderr, "INFO: TURNIP-DIRECT: ICD loader interface version=%u\n", interfaceVersion);
+	} else {
+		fprintf(stderr, "WARNING: Turnip ICD has no vk_icdNegotiateLoaderICDInterfaceVersion; using its default interface\n");
 	}
-	void *lib = adrenotools_open_libvulkan(
-		RTLD_NOW,
-		ADRENOTOOLS_DRIVER_CUSTOM,
-		/* tmpLibDir */ internalPath,
-		hookLibDir.c_str(),
-		driverDir,
-		driverName,
-		/* fileRedirectDir */ nullptr,
-		/* userMappingHandle: requires ADRENOTOOLS_DRIVER_GPU_MAPPING_IMPORT */ nullptr);
 
-	if (lib == nullptr) {
-		// GeneralsX @bugfix Android port 01/08/2026 adrenotools_open_libvulkan()
-		// wraps dlopen() internally for the actual driver .so; dlerror() often
-		// carries the real reason (missing dependency symbol, wrong ELF class,
-		// etc.) that the plain nullptr return on its own doesn't. Real-device
-		// testing (Turnip import on a Snapdragon 8 Elite / Adreno 830) hit this
-		// exact failure with no further detail previously logged.
-		const char *dlErr = dlerror();
-		fprintf(stderr, "FATAL: adrenotools_open_libvulkan('%s') failed; stock Qualcomm fallback is forbidden (dlerror: %s)\n",
-		        driverName, dlErr ? dlErr : "(none)");
+	g_turnipHalHandle = dlopen("libturnip_hal.so", RTLD_NOW | RTLD_LOCAL);
+	if (g_turnipHalHandle == nullptr) {
+		const char *error = dlerror();
+		fprintf(stderr, "FATAL: dlopen(libturnip_hal.so) failed: %s\n",
+			error != nullptr ? error : "(no dlerror)");
 		return false;
 	}
-	// adrenotools_open_libvulkan returns the private, hooked Vulkan loader.
-	// DXVK must use this exact loader's dispatch pointer; opening the handle
-	// alone does not redirect DXVK's independent LoadLibrary("libvulkan.so").
-	auto getInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(
-		dlsym(lib, "vkGetInstanceProcAddr"));
-	if (getInstanceProcAddr == nullptr) {
-		fprintf(stderr, "FATAL: hooked Turnip loader has no vkGetInstanceProcAddr export\n");
+	auto setHalGipa = reinterpret_cast<TurnipHalSetGipaFn>(
+		dlsym(g_turnipHalHandle, "turnip_hal_set_gipa"));
+	g_turnipHalGetOpenCount = reinterpret_cast<TurnipHalGetOpenCountFn>(
+		dlsym(g_turnipHalHandle, "turnip_hal_get_open_count"));
+	if (setHalGipa == nullptr || g_turnipHalGetOpenCount == nullptr
+		|| setHalGipa(driverGipa) == 0) {
+		fprintf(stderr, "FATAL: Turnip HAL adapter rejected vk_icdGetInstanceProcAddr\n");
 		return false;
 	}
-	g_turnipVulkanLoader = lib; // Keep the private loader alive for the full game session.
-	g_turnipGetInstanceProcAddr = getInstanceProcAddr;
-	fprintf(stderr, "INFO: TURNIP-ONLY: obtained custom vkGetInstanceProcAddr=%p from adrenotools loader\n",
-	        reinterpret_cast<void *>(getInstanceProcAddr));
-	fprintf(stderr, "INFO: TURNIP-ONLY: loaded Mesa driver '%s' via libadrenotools (hookLibDir=%s)\n",
-	        driverName, hookLibDir.c_str());
+	fprintf(stderr, "INFO: TURNIP-DIRECT: loaded libvulkan_freedreno.so and initialized libturnip_hal.so\n");
+
+	g_bytehookHandle = dlopen("libbytehook.so", RTLD_NOW | RTLD_LOCAL);
+	if (g_bytehookHandle == nullptr) {
+		const char *error = dlerror();
+		fprintf(stderr, "FATAL: dlopen(libbytehook.so) failed: %s\n",
+			error != nullptr ? error : "(no dlerror)");
+		return false;
+	}
+	auto bytehookInit = reinterpret_cast<BytehookInitFn>(
+		dlsym(g_bytehookHandle, "bytehook_init"));
+	auto bytehookHookPartial = reinterpret_cast<BytehookHookPartialFn>(
+		dlsym(g_bytehookHandle, "bytehook_hook_partial"));
+	g_bytehookGetPrevFunc = reinterpret_cast<BytehookGetPrevFuncFn>(
+		dlsym(g_bytehookHandle, "bytehook_get_prev_func"));
+	g_bytehookPopStack = reinterpret_cast<BytehookPopStackFn>(
+		dlsym(g_bytehookHandle, "bytehook_pop_stack"));
+	g_bytehookGetMode = reinterpret_cast<BytehookGetModeFn>(
+		dlsym(g_bytehookHandle, "bytehook_get_mode"));
+	if (bytehookInit == nullptr || bytehookHookPartial == nullptr
+		|| g_bytehookGetPrevFunc == nullptr || g_bytehookPopStack == nullptr
+		|| g_bytehookGetMode == nullptr) {
+		fprintf(stderr, "FATAL: libbytehook.so is missing required exported APIs\n");
+		return false;
+	}
+	const int initResult = bytehookInit(0, false);
+	if (initResult != 0) {
+		fprintf(stderr, "FATAL: ByteHook initialization failed: status=%d\n", initResult);
+		return false;
+	}
+	void *hookStub = bytehookHookPartial(
+		TurnipVulkanLoaderCallerFilter, nullptr, nullptr, "android_dlopen_ext",
+		reinterpret_cast<void *>(TurnipAndroidDlopenExtProxy),
+		TurnipDlopenHookCallback, nullptr);
+	if (hookStub == nullptr) {
+		fprintf(stderr, "FATAL: ByteHook could not register libvulkan.so android_dlopen_ext interception\n");
+		return false;
+	}
+
+	g_systemVulkanLoader = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+	if (g_systemVulkanLoader == nullptr) {
+		const char *error = dlerror();
+		fprintf(stderr, "FATAL: dlopen(system libvulkan.so) failed: %s\n",
+			error != nullptr ? error : "(no dlerror)");
+		return false;
+	}
+	if (!g_turnipDlopenHookApplied.load()) {
+		fprintf(stderr, "FATAL: ByteHook did not patch libvulkan.so android_dlopen_ext (status=%d)\n",
+			g_turnipDlopenHookStatus.load());
+		return false;
+	}
+
+	auto systemGipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(
+		dlsym(g_systemVulkanLoader, "vkGetInstanceProcAddr"));
+	if (systemGipa == nullptr) {
+		fprintf(stderr, "FATAL: Android Vulkan loader has no vkGetInstanceProcAddr export\n");
+		return false;
+	}
+	auto enumerateInstanceExtensions = reinterpret_cast<PFN_vkEnumerateInstanceExtensionProperties>(
+		systemGipa(VK_NULL_HANDLE, "vkEnumerateInstanceExtensionProperties"));
+	auto createInstance = reinterpret_cast<PFN_vkCreateInstance>(
+		systemGipa(VK_NULL_HANDLE, "vkCreateInstance"));
+	if (enumerateInstanceExtensions == nullptr || createInstance == nullptr) {
+		fprintf(stderr, "FATAL: Android Vulkan loader is missing global instance entry points\n");
+		return false;
+	}
+
+	uint32_t extensionCount = 0;
+	VkResult result = enumerateInstanceExtensions(nullptr, &extensionCount, nullptr);
+	if (result != VK_SUCCESS || extensionCount == 0) {
+		fprintf(stderr, "FATAL: Android Vulkan loader could not enumerate instance extensions: VkResult=%d count=%u\n",
+			result, extensionCount);
+		return false;
+	}
+	std::vector<VkExtensionProperties> instanceExtensions(extensionCount);
+	result = enumerateInstanceExtensions(nullptr, &extensionCount, instanceExtensions.data());
+	if (result != VK_SUCCESS) {
+		fprintf(stderr, "FATAL: Android Vulkan loader extension enumeration failed: VkResult=%d\n", result);
+		return false;
+	}
+	bool hasSurface = false;
+	bool hasAndroidSurface = false;
+	for (const auto &extension : instanceExtensions) {
+		hasSurface |= strcmp(extension.extensionName, "VK_KHR_surface") == 0;
+		hasAndroidSurface |= strcmp(extension.extensionName, "VK_KHR_android_surface") == 0;
+	}
+	if (!hasSurface || !hasAndroidSurface) {
+		fprintf(stderr, "FATAL: Android Vulkan loader did not expose VK_KHR_surface and VK_KHR_android_surface\n");
+		return false;
+	}
+
+	const char *wsiExtensions[] = {"VK_KHR_surface", "VK_KHR_android_surface"};
+	VkApplicationInfo applicationInfo{};
+	applicationInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+	applicationInfo.pApplicationName = "GeneralsZH Turnip HAL preflight";
+	applicationInfo.apiVersion = VK_API_VERSION_1_1;
+	VkInstanceCreateInfo createInfo{};
+	createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+	createInfo.pApplicationInfo = &applicationInfo;
+	createInfo.enabledExtensionCount = 2;
+	createInfo.ppEnabledExtensionNames = wsiExtensions;
+	VkInstance instance = VK_NULL_HANDLE;
+	result = createInstance(&createInfo, nullptr, &instance);
+	if (result != VK_SUCCESS || instance == VK_NULL_HANDLE) {
+		fprintf(stderr, "FATAL: Turnip HAL Vulkan instance probe failed: VkResult=%d\n", result);
+		return false;
+	}
+
+	auto destroyInstance = reinterpret_cast<PFN_vkDestroyInstance>(
+		systemGipa(instance, "vkDestroyInstance"));
+	auto enumeratePhysicalDevices = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(
+		systemGipa(instance, "vkEnumeratePhysicalDevices"));
+	auto getPhysicalDeviceProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
+		systemGipa(instance, "vkGetPhysicalDeviceProperties"));
+	auto createAndroidSurface = systemGipa(instance, "vkCreateAndroidSurfaceKHR");
+	auto destroySurface = systemGipa(instance, "vkDestroySurfaceKHR");
+	if (destroyInstance == nullptr || enumeratePhysicalDevices == nullptr
+		|| getPhysicalDeviceProperties == nullptr || createAndroidSurface == nullptr
+		|| destroySurface == nullptr) {
+		if (destroyInstance != nullptr)
+			destroyInstance(instance, nullptr);
+		fprintf(stderr, "FATAL: Turnip HAL probe lacks Android WSI or physical-device entry points\n");
+		return false;
+	}
+
+	uint32_t physicalDeviceCount = 0;
+	result = enumeratePhysicalDevices(instance, &physicalDeviceCount, nullptr);
+	if (result != VK_SUCCESS || physicalDeviceCount == 0) {
+		destroyInstance(instance, nullptr);
+		fprintf(stderr, "FATAL: Turnip HAL probe found no physical devices: VkResult=%d count=%u\n",
+			result, physicalDeviceCount);
+		return false;
+	}
+	std::vector<VkPhysicalDevice> physicalDevices(physicalDeviceCount);
+	result = enumeratePhysicalDevices(instance, &physicalDeviceCount, physicalDevices.data());
+	if (result != VK_SUCCESS || physicalDevices.empty()) {
+		destroyInstance(instance, nullptr);
+		fprintf(stderr, "FATAL: Turnip HAL physical-device enumeration failed: VkResult=%d\n", result);
+		return false;
+	}
+	VkPhysicalDeviceProperties properties{};
+	getPhysicalDeviceProperties(physicalDevices[0], &properties);
+	const uint32_t halOpenCount = g_turnipHalGetOpenCount();
+	const unsigned redirectCount = g_turnipRedirectCount.load();
+	destroyInstance(instance, nullptr);
+	if (halOpenCount == 0 || redirectCount == 0) {
+		fprintf(stderr, "FATAL: Android loader did not select the app-private Turnip HAL (redirects=%u opens=%u)\n",
+			redirectCount, halOpenCount);
+		return false;
+	}
+	fprintf(stderr, "INFO: TURNIP-DIRECT: Android loader selected Turnip HAL; redirects=%u opens=%u device='%s' driverVersion=0x%08x; Android WSI entry points verified\n",
+		redirectCount, halOpenCount, properties.deviceName, properties.driverVersion);
 	return true;
 }
 #endif // __ANDROID__
@@ -1191,18 +1304,16 @@ int main(int argc, char* argv[])
 
 #if defined(__ANDROID__)
 		if (useVulkan) {
-			// Refuse a process in which HWUI or another component already loaded
-			// the vendor ICD: libadrenotools cannot retroactively replace it.
+			// A preloaded vendor ICD cannot be safely replaced in-process.
 			if (HasPreloadedVendorVulkanDriver()) {
 				fprintf(stderr, "FATAL: Turnip-only build cannot replace a preloaded vendor Vulkan ICD\n");
 				SDL_Quit();
 				return 1;
 			}
-			// Fail closed: install the Turnip hook before SDL/DXVK can dlopen
-			// libvulkan.so. Never permit Android's stock Qualcomm driver fallback.
-			const char *internalPath = SDL_GetAndroidInternalStoragePath();
-			if (internalPath == nullptr || !TryLoadCustomVulkanDriver(internalPath)) {
-				fprintf(stderr, "FATAL: Turnip-only build refusing stock Vulkan driver\n");
+			// Load the direct ICD, redirect Android's HAL dlopen, and probe
+			// physical-device enumeration plus Android WSI before DXVK starts.
+			if (!TryLoadDirectTurnipDriver()) {
+				fprintf(stderr, "FATAL: direct Turnip HAL initialization failed; stock Qualcomm fallback is forbidden\n");
 				SDL_Quit();
 				return 1;
 			}
@@ -1211,18 +1322,15 @@ int main(int argc, char* argv[])
 
 		if (useVulkan) {
 #if defined(__ANDROID__)
-			// DXVK receives the private Turnip vkGetInstanceProcAddr in
-			// DX8Wrapper::Init. SDL's own Vulkan loader is intentionally not
-			// loaded because it would open a separate system libvulkan.so.
-			fprintf(stderr, "INFO: Turnip dispatch ready; bypassing SDL system Vulkan loader\n");
+			fprintf(stderr, "INFO: Direct Turnip HAL redirection is active; SDL3 will use Android's system Vulkan loader\n");
 #else
 			fprintf(stderr, "INFO: Loading system Vulkan library through SDL3...\n");
+#endif
 			if (!SDL_Vulkan_LoadLibrary(nullptr)) {
 				fprintf(stderr, "FATAL: SDL could not load Vulkan: %s\n", SDL_GetError());
 				SDL_Quit();
 				return 1;
 			}
-#endif
 		} else {
 #if defined(__ANDROID__)
 			fprintf(stderr, "FATAL: Turnip-only APK refuses SDL OpenGL ES window creation\n");

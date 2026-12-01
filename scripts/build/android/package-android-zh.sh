@@ -112,14 +112,9 @@ declare -a RUNTIME_LIB_CANDIDATES=(
     "libSDL3_image.so:_deps/sdl3_image-build/libSDL3_image.so"
     "libopenal.so:_deps/openal_soft-build/libopenal.so"
     "libgamespy.so:libgamespy.so"
-    # GeneralsX @bugfix Android port 10/07/2026 libadrenotools' own
-    # CMakeLists.txt (cmake/adrenotools.cmake) doesn't pin STATIC/SHARED, so
-    # it follows this project's BUILD_SHARED_LIBS -- which resolves to ON
-    # here (via the vcpkg-chainloaded NDK toolchain), making it an actual
-    # DT_NEEDED shared library of libmain.so, not just a statically-linked
-    # archive. CI's "Verify APK contains every library" step caught this
-    # missing on the first real build.
-    "libadrenotools.so:_deps/adrenotools-build/libadrenotools.so"
+    # Runtime-loaded support libraries for the direct Turnip HAL bridge.
+    "libbytehook.so:turnip-hal/libbytehook.so"
+    "libturnip_hal.so:turnip-hal/libturnip_hal.so"
 )
 for entry in "${RUNTIME_LIB_CANDIDATES[@]}"; do
     name="${entry%%:*}"
@@ -135,23 +130,47 @@ for entry in "${RUNTIME_LIB_CANDIDATES[@]}"; do
     cp "${src}" "${JNILIBS}/"
 done
 
-# libadrenotools hook shims (cmake/adrenotools.cmake). Not DT_NEEDED by
-# libmain.so -- adrenotools_open_libvulkan() loads them by path from the app's
-# nativeLibraryDir to redirect Android's Vulkan loader to the bundled Turnip
-# ICD. They are mandatory in this Turnip-only profile.
-declare -a ADRENOTOOLS_HOOK_LIBS=(
-    "libmain_hook.so"
-    "libfile_redirect_hook.so"
-    "libgsl_alloc_hook.so"
-    "libhook_impl.so"
-)
-for name in "${ADRENOTOOLS_HOOK_LIBS[@]}"; do
-    src="$(find "${BUILD_DIR}" -maxdepth 6 -name "${name}" 2>/dev/null | head -1)"
-    if [[ -z "${src}" || ! -f "${src}" ]]; then
-        echo "ERROR: ${name} not found anywhere under ${BUILD_DIR} — required by the Custom Vulkan Driver feature (cmake/adrenotools.cmake)."
+# Package the original Turnip ICD under the stable app-private soname used by
+# SDL3Main. Include any sibling shared dependencies from the pinned bundle.
+TURNIP_DRIVER_SOURCE="${STAGING}/default_driver/${TURNIP_LIBRARY_NAME}"
+test -s "${TURNIP_DRIVER_SOURCE}" || {
+    echo "ERROR: staged Turnip ICD is missing: ${TURNIP_DRIVER_SOURCE}"
+    exit 1
+}
+cp "${TURNIP_DRIVER_SOURCE}" "${JNILIBS}/libvulkan_freedreno.so"
+for dep in "${STAGING}/default_driver/"*.so; do
+    [[ -f "${dep}" ]] || continue
+    base="$(basename "${dep}")"
+    [[ "${base}" == "${TURNIP_LIBRARY_NAME}" ]] && continue
+    [[ "${base}" == "libvulkan_freedreno.so" ]] && continue
+    if [[ -e "${JNILIBS}/${base}" ]]; then
+        if ! cmp -s "${dep}" "${JNILIBS}/${base}"; then
+            echo "ERROR: Turnip dependency ${base} conflicts with an existing APK library"
+            exit 1
+        fi
+    else
+        cp "${dep}" "${JNILIBS}/${base}"
+    fi
+done
+
+READELF="$(find "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt" -name llvm-readelf -type f | head -1)"
+if [[ -z "${READELF}" ]]; then
+    echo "ERROR: NDK llvm-readelf is required to validate HAL exports"
+    exit 1
+fi
+HAL_SYMBOLS="$("${READELF}" --dyn-syms -W "${JNILIBS}/libturnip_hal.so")"
+for symbol in HMI turnip_hal_set_gipa turnip_hal_get_open_count; do
+    if ! grep -F "${symbol}" <<<"${HAL_SYMBOLS}" >/dev/null; then
+        echo "ERROR: libturnip_hal.so does not export ${symbol}"
         exit 1
     fi
-    cp "${src}" "${JNILIBS}/"
+done
+BYTEHOOK_SYMBOLS="$("${READELF}" --dyn-syms -W "${JNILIBS}/libbytehook.so")"
+for symbol in bytehook_init bytehook_hook_partial bytehook_get_prev_func bytehook_pop_stack bytehook_get_mode; do
+    if ! grep -F "${symbol}" <<<"${BYTEHOOK_SYMBOLS}" >/dev/null; then
+        echo "ERROR: libbytehook.so does not export ${symbol}"
+        exit 1
+    fi
 done
 
 # libc++_shared.so from the NDK (ANDROID_STL=c++_shared)
@@ -371,6 +390,13 @@ if [[ ! -f "${APK}" ]]; then
     exit 1
 fi
 echo "==> APK: ${APK}"
+for lib in libbytehook.so libturnip_hal.so libvulkan_freedreno.so; do
+    if ! unzip -Z1 "${APK}" | grep -Fxq "lib/arm64-v8a/${lib}"; then
+        echo "ERROR: APK is missing required direct-Turnip runtime library ${lib}"
+        exit 1
+    fi
+done
+echo "==> Verified direct Turnip runtime libraries in APK"
 
 if [[ $DO_INSTALL -eq 1 ]]; then
     command -v adb >/dev/null 2>&1 || { echo "ERROR: adb not found on PATH"; exit 1; }

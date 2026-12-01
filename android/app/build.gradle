@@ -115,15 +115,8 @@ android {
 
     packagingOptions {
         jniLibs {
-            // GeneralsX @bugfix Android port 10/07/2026 libadrenotools (custom
-            // Vulkan driver loading, cmake/adrenotools.cmake) hard-requires
-            // uncompressed, on-disk native libraries: it installs its hook by
-            // dlopen()ing .so files it expects to find at
-            // ApplicationInfo.nativeLibraryDir, which is only populated with
-            // real files when legacy packaging is on -- with it off, Android
-            // reads .so's straight out of the APK and nativeLibraryDir isn't
-            // a real, browsable directory. Costs a bit of APK size (no .so
-            // compression) in exchange for that directory existing.
+            // Direct Turnip HAL bridge and ByteHook load app-private native libraries by
+            // name from ApplicationInfo.nativeLibraryDir. Keep them extracted.
             useLegacyPackaging true
 
             // GeneralsX @bugfix Android port 18/07/2026 Do NOT let AGP's
@@ -139,7 +132,7 @@ android {
             // (DX8Wrapper::Draw -> SortingRendererClass::Flush_Sorting_Pool ->
             // RTS3DScene::Flush -> libdxvk_d3d9.so, fault addr 0x2000000001)
             // only when the libs are stripped; keeping symbols fixes it.
-            keepDebugSymbols += ['**/libdxvk_d3d8.so', '**/libdxvk_d3d9.so']
+            keepDebugSymbols += ['**/libdxvk_d3d8.so', '**/libdxvk_d3d9.so', '**/libbytehook.so', '**/libturnip_hal.so', '**/libvulkan_freedreno.so']
         }
     }
 }

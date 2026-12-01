@@ -1,9 +1,9 @@
 #!/bin/bash
-# Fetch the pinned Mesa Turnip driver (adrenotools ADPKG format) and stage it
+# Fetch the pinned Mesa Turnip driver (driver-bundle format) and stage it
 # as the mandatory Vulkan ICD for the Q92 Turnip-only test APK.
 #
 # SetupActivity installs this exact package and SDL3Main.cpp refuses to launch
-# if it is missing. The libadrenotools hook is patched to never fall back to
+# if it is missing. The app-private HAL adapter refuses to fall back to
 # Android's stock Qualcomm Vulkan implementation.
 #
 # Pinned release: same build validated in the wild by the fadi-labib/
@@ -26,7 +26,7 @@ unzip -q "${TMP}/turnip.zip" -d "${TMP}/extracted"
 
 META_FILE="$(find "${TMP}/extracted" -name meta.json | head -1)"
 if [[ -z "${META_FILE}" ]]; then
-    echo "ERROR: meta.json not found in ${TURNIP_URL} (not a valid adrenotools ADPKG)"
+    echo "ERROR: meta.json not found in ${TURNIP_URL} (not a valid Turnip driver bundle)"
     exit 1
 fi
 DRIVER_SRC_DIR="$(dirname "${META_FILE}")"
@@ -44,6 +44,24 @@ if command -v file >/dev/null 2>&1; then
         exit 1
     fi
 fi
+READELF="$(command -v llvm-readelf || command -v readelf || true)"
+if [[ -z "${READELF}" ]]; then
+    echo "ERROR: llvm-readelf/readelf is required to validate the direct Turnip ICD"
+    exit 1
+fi
+SYMBOLS="$("${READELF}" --dyn-syms -W "${DRIVER_SRC_DIR}/${LIBRARY_NAME}")"
+if ! grep -F 'vk_icdGetInstanceProcAddr' <<<"${SYMBOLS}" >/dev/null; then
+    echo "ERROR: ${LIBRARY_NAME} does not export vk_icdGetInstanceProcAddr; it cannot be loaded as a direct ICD"
+    exit 1
+fi
+SONAME="$("${READELF}" -d "${DRIVER_SRC_DIR}/${LIBRARY_NAME}" | awk -F'[][]' '/SONAME/ { print $2; exit }')"
+if [[ "${SONAME}" == "libvulkan.so" ]]; then
+    echo "ERROR: Turnip ICD SONAME conflicts with Android's system Vulkan loader"
+    exit 1
+fi
+echo "==> Turnip ICD SONAME: ${SONAME:-"(not set)"}"
+echo "==> Turnip ICD dynamic dependencies:"
+"${READELF}" -d "${DRIVER_SRC_DIR}/${LIBRARY_NAME}" | grep NEEDED || true
 # Capture to a variable first, rather than piping `strings` straight into
 # `grep -q`: grep exits right after the first match and closes its end of
 # the pipe, and `strings` (still mid-write on a multi-MB .so) gets SIGPIPE
