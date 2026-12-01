@@ -1,0 +1,22 @@
+diff --git a/src/hook/hook_impl.cpp b/src/hook/hook_impl.cpp
+--- a/src/hook/hook_impl.cpp
++++ b/src/hook/hook_impl.cpp
+@@ -36,9 +36,18 @@ __attribute__((visibility("default"))) void init_gsl(void *alloc, void *alloc64, void *free) {
+ }
+ 
+ __attribute__((visibility("default"))) void *hook_android_dlopen_ext(const char *filename, int flags, const android_dlextinfo *extinfo) {
+-    auto fallback{[&]() {
++    auto fallback{[&]() -> void * {
++        // Turnip-only GeneralsZH build: when a custom Vulkan driver was
++        // explicitly installed, never fall back to Android's vendor driver.
++        // Returning nullptr makes the Vulkan loader fail closed instead of
++        // silently selecting Qualcomm's stock Adreno implementation.
++        if (hook_params && (hook_params->featureFlags & ADRENOTOOLS_DRIVER_CUSTOM)) {
++            LOGI("hook_android_dlopen_ext: custom driver failed; refusing stock Vulkan fallback");
++            return nullptr;
++        }
+         LOGI("hook_android_dlopen_ext: falling back!");
+         return android_dlopen_ext(filename, flags, extinfo);
+     }};
+ 
+     LOGI("hook_android_dlopen_ext: filename: %s", filename);
