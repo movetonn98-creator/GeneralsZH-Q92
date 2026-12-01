@@ -85,7 +85,10 @@
         android:allowBackup="true"
         android:isGame="true"
         android:appCategory="game"
-        android:hardwareAccelerated="true"
+        <!-- Keep Android HWUI from preloading the Qualcomm Vulkan ICD before
+             the native Turnip hook is installed. Native SDL/DXVK Vulkan rendering
+             uses its own ANativeWindow/Vulkan surface and is unaffected. -->
+        android:hardwareAccelerated="false"
         android:supportsRtl="true"
         android:requestLegacyExternalStorage="true">
 
