@@ -133,4 +133,31 @@ diff --git a/src/d3d8/d3d8.sym b/src/d3d8/d3d8.sym
      DebugSetMute;
      Direct3DCreate8;
 +    dxvkSetVulkanGetInstanceProcAddr;
- 
+
+diff --git a/src/wsi/meson.build b/src/wsi/meson.build
+--- a/src/wsi/meson.build
++++ b/src/wsi/meson.build
+@@ -15,12 +15,18 @@ wsi_deps = [ dep_displayinfo ]
+ if platform == 'windows'
+   lib_setupapi = cpp.find_library('setupapi')
+   wsi_deps += [ lib_setupapi ]
+ else
+-  wsi_deps += [
+-    lib_sdl3.partial_dependency(compile_args: true, includes: true),
+-    lib_sdl2.partial_dependency(compile_args: true, includes: true),
+-    lib_glfw.partial_dependency(compile_args: true, includes: true),
+-  ]
++  if platform == 'android'
++    # Android's SDL3 WSI obtains ANativeWindow through SDL3 window properties.
++    # Unlike desktop WSI, those SDL calls are compiled into the DXVK shared
++    # libraries, so the full SDL3 dependency (including its link library) is
++    # required; compile-only partial_dependency leaves undefined SDL symbols.
++    wsi_deps += [ lib_sdl3 ]
++  else
++    wsi_deps += [
++      lib_sdl3.partial_dependency(compile_args: true, includes: true),
++      lib_sdl2.partial_dependency(compile_args: true, includes: true),
++      lib_glfw.partial_dependency(compile_args: true, includes: true),
++    ]
++  endif
+ endif
