@@ -322,27 +322,28 @@ static void FilterPipeWireOpenAL()
  * reports. What it DOES help: Adreno phones whose stock driver reports
  * Vulkan 1.1/1.2 while DXVK 2.6 needs 1.3.
  */
-static void TryLoadCustomVulkanDriver(const char *internalPath)
+static bool TryLoadCustomVulkanDriver(const char *internalPath)
 {
 	char cfgPath[1024];
 	snprintf(cfgPath, sizeof(cfgPath), "%s/custom_driver.cfg", internalPath);
 	FILE *cfg = fopen(cfgPath, "r");
 	if (cfg == nullptr) {
-		return;  // no custom driver configured -- stock driver loads as usual
+		fprintf(stderr, "FATAL: Turnip-only build has no staged driver config\n");
+		return false;
 	}
 	char driverName[256] = {0};
 	bool haveDriverName = (fgets(driverName, sizeof(driverName), cfg) != nullptr);
 	fclose(cfg);
 	if (!haveDriverName) {
-		return;
-	}
+		fprintf(stderr, "FATAL: Turnip driver config is empty\n");
+		return false;}
 	size_t len = strlen(driverName);
 	while (len > 0 && (driverName[len - 1] == '\n' || driverName[len - 1] == '\r')) {
 		driverName[--len] = '\0';
 	}
 	if (len == 0) {
-		return;
-	}
+		fprintf(stderr, "FATAL: Turnip driver library name is empty\n");
+		return false;}
 
 	char driverDir[1024];
 	// GeneralsX @bugfix Android port 01/08/2026 adrenotools_open_libvulkan()
@@ -358,10 +359,9 @@ static void TryLoadCustomVulkanDriver(const char *internalPath)
 	// feature was added.
 	snprintf(driverDir, sizeof(driverDir), "%s/custom_driver/", internalPath);
 	if (access(driverDir, R_OK) != 0) {
-		fprintf(stderr, "WARNING: custom_driver.cfg names '%s' but %s doesn't exist -- using stock Vulkan driver\n",
+		fprintf(stderr, "FATAL: Turnip driver directory missing: %s\n",
 		        driverName, driverDir);
-		return;
-	}
+		return false;}
 
 	// hookLibDir MUST be exactly what ApplicationInfo.nativeLibraryDir
 	// returns -- it contains a random per-install path component on modern
@@ -370,9 +370,8 @@ static void TryLoadCustomVulkanDriver(const char *internalPath)
 	JNIEnv *jni = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
 	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
 	if (jni == nullptr || activity == nullptr) {
-		fprintf(stderr, "WARNING: custom Vulkan driver requested but no JNI environment -- using stock driver\n");
-		return;
-	}
+		fprintf(stderr, "FATAL: no JNI environment for Turnip driver hook\n");
+		return false;}
 
 	std::string hookLibDir;
 	{
@@ -396,9 +395,8 @@ static void TryLoadCustomVulkanDriver(const char *internalPath)
 		jni->DeleteLocalRef(activityClass);
 	}
 	if (hookLibDir.empty()) {
-		fprintf(stderr, "WARNING: could not resolve nativeLibraryDir -- using stock Vulkan driver\n");
-		return;
-	}
+		fprintf(stderr, "FATAL: could not resolve nativeLibraryDir for Turnip hook\n");
+		return false;}
 
 	void *mappingHandle = nullptr;
 	// GeneralsX @bugfix Android port 01/08/2026 The trailing-slash fix above
@@ -438,12 +436,12 @@ static void TryLoadCustomVulkanDriver(const char *internalPath)
 		// testing (Turnip import on a Snapdragon 8 Elite / Adreno 830) hit this
 		// exact failure with no further detail previously logged.
 		const char *dlErr = dlerror();
-		fprintf(stderr, "WARNING: adrenotools_open_libvulkan('%s') failed -- falling back to stock Vulkan driver (dlerror: %s)\n",
+		fprintf(stderr, "FATAL: adrenotools_open_libvulkan('%s') failed; stock Qualcomm fallback is forbidden (dlerror: %s)\n",
 		        driverName, dlErr ? dlErr : "(none)");
-		return;
-	}
-	fprintf(stderr, "INFO: Loaded custom Vulkan driver '%s' via libadrenotools (hookLibDir=%s)\n",
+		return false;}
+	fprintf(stderr, "INFO: TURNIP-ONLY: loaded Mesa driver '%s' via libadrenotools (hookLibDir=%s)\n",
 	        driverName, hookLibDir.c_str());
+	return true;
 }
 #endif // __ANDROID__
 
@@ -1057,7 +1055,7 @@ int main(int argc, char* argv[])
 
 	fprintf(stderr, "=================================================\n");
 	fprintf(stderr, " " GX_GAME_TITLE " (%s)\n", SDL_GetPlatform());
-	fprintf(stderr, " SDL3 + DXVK Build\n");
+	fprintf(stderr, " SDL3 + DXVK Turnip-only Build\n");
 	// GeneralsX @feature Android port 12/07/2026 Print the CI run number
 	// (matches the "runNNN" in the release APK's filename) so a crash log
 	// or bug report unambiguously proves which build produced it -- we've
@@ -1193,21 +1191,24 @@ int main(int argc, char* argv[])
 
 #if defined(__ANDROID__)
 		if (useVulkan) {
-			// Must run before SDL_Vulkan_LoadLibrary()/DXVK's own internal
-			// dlopen("libvulkan.so") below -- see TryLoadCustomVulkanDriver().
+			// Fail closed: install the Turnip hook before SDL/DXVK can dlopen
+			// libvulkan.so. Never permit Android's stock Qualcomm driver fallback.
 			const char *internalPath = SDL_GetAndroidInternalStoragePath();
-			if (internalPath != nullptr) {
-				TryLoadCustomVulkanDriver(internalPath);
+			if (internalPath == nullptr || !TryLoadCustomVulkanDriver(internalPath)) {
+				fprintf(stderr, "FATAL: Turnip-only build refusing stock Vulkan driver\\n");
+				SDL_Quit();
+				return 1;
 			}
 		}
 #endif
 
 		if (useVulkan) {
-			// Load Vulkan library for DXVK DirectX8→Vulkan translation
-			fprintf(stderr, "INFO: Loading Vulkan library...\n");
+			// Load the already-hooked Mesa Turnip Vulkan library for DXVK D3D8.
+			fprintf(stderr, "INFO: Loading pinned Mesa Turnip Vulkan library...\\n");
 			if (!SDL_Vulkan_LoadLibrary(nullptr)) {
-				fprintf(stderr, "WARNING: Failed to load Vulkan: %s\n", SDL_GetError());
-				fprintf(stderr, "WARNING: Continuing without Vulkan (may use software rendering)\n");
+				fprintf(stderr, "FATAL: SDL could not load hooked Turnip Vulkan: %s\\n", SDL_GetError());
+				SDL_Quit();
+				return 1;
 			}
 		} else {
 			// GeneralsX @build Android port GLES experiment - GLES3 context
