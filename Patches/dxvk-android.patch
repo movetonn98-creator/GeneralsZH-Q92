@@ -206,24 +206,3 @@ index 10fca47..e9129c6 100644
      return SDL_Vulkan_CreateSurface(window, instance, nullptr, pSurface)
        ? VK_SUCCESS : VK_ERROR_OUT_OF_HOST_MEMORY;
    }
-
-diff --git a/src/vulkan/vulkan_loader.cpp b/src/vulkan/vulkan_loader.cpp
---- a/src/vulkan/vulkan_loader.cpp
-+++ b/src/vulkan/vulkan_loader.cpp
-@@ -18,6 +18,12 @@ namespace dxvk::vk {
- #elif defined(__APPLE__)
-     // macOS: try the Vulkan loader (from Vulkan SDK) and MoltenVK directly.
-     // LoadLibraryA() maps to dlopen() on non-Windows DXVK native builds.
-     static const std::array<const char*, 3> dllNames = {{
-       "libvulkan.dylib",
-       "libvulkan.1.dylib",
-       "libMoltenVK.dylib",
-     }};
-+#elif defined(__ANDROID__)
-+    // Q92 Turnip-only profile: DXVK must use the same private loader shim
-+    // SDL3 preflighted. Loading libvulkan.so here bypasses that shim and
-+    // selects the stock Qualcomm ICD, creating a mixed-driver process.
-+    static const std::array<const char*, 1> dllNames = {{
-+      "libvulkad.so",
-+    }};
- #else

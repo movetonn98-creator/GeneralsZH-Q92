@@ -1,0 +1,30 @@
+# DXVK Android Turnip loader patch
+#
+# Applied after dxvk-ios.patch because that patch adds the __APPLE__ loader
+# block used as context here. DXVK's Android default libvulkan.so resolves
+# the platform Qualcomm loader; this build must instead use libvulkad.so,
+# which exports vkGetInstanceProcAddr and forwards through the preflighted
+# private Turnip namespace shim.
+diff --git a/src/vulkan/vulkan_loader.cpp b/src/vulkan/vulkan_loader.cpp
+--- a/src/vulkan/vulkan_loader.cpp
++++ b/src/vulkan/vulkan_loader.cpp
+@@ -18,14 +18,19 @@ namespace dxvk::vk {
+ #elif defined(__APPLE__)
+     // macOS: try the Vulkan loader (from Vulkan SDK) and MoltenVK directly.
+     // LoadLibraryA() maps to dlopen() on non-Windows DXVK native builds.
+     // The @executable_path entries cover iOS, where bare-name dlopen cannot see
+     // the app bundle's embedded Frameworks directory; they fail harmlessly on
+     // macOS setups that ship the loader beside the binary instead.
+     static const std::array<const char*, 5> dllNames = {{
+       "@executable_path/Frameworks/MoltenVK.framework/MoltenVK",
+       "@executable_path/Frameworks/libMoltenVK.dylib",
+       "libvulkan.dylib",
+       "libvulkan.1.dylib",
+       "libMoltenVK.dylib",
+     }};
++#elif defined(__ANDROID__)
++    // Q92 Turnip-only profile: use the same shim SDL3 preflighted.
++    static const std::array<const char*, 1> dllNames = {{
++      "libvulkad.so",
++    }};
+ #else
