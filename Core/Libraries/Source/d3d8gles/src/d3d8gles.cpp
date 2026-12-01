@@ -61,7 +61,7 @@ extern "C" bool d3d8gles_ShouldUseANGLE()
 {
 	return false;
 }
-
+#endif // __ANDROID__
 
 // ---------------------------------------------------------------------------
 // Helpers
