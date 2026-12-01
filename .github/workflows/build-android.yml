@@ -283,6 +283,13 @@ jobs:
           set -euo pipefail
           bash -n scripts/build/android/fetch-turnip.sh
           bash -n scripts/build/android/package-android-zh.sh
+          # The direct Turnip HAL implementation replaced libadrenotools.
+          # Catch stale link targets before CMake/Ninja reaches the linker.
+          if grep -R -n -E '(^|[[:space:]])adrenotools([[:space:]]|$)' \
+              --include='CMakeLists.txt' --include='*.cmake' .; then
+            echo "::error::Stale libadrenotools CMake reference remains; direct Turnip HAL builds must not link it."
+            exit 1
+          fi
 
       - name: Preflight bundled Turnip Android HAL
         env:

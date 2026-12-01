@@ -48,10 +48,11 @@ if(SAGE_USE_SDL3)
     target_link_libraries(g_generals PRIVATE sdl3lib)
 endif()
 
-# GeneralsX @build Android port 04/10/2026 The same native extras as Zero Hour: adrenotools (custom
-# Vulkan driver before DXVK loads), the native GLES backend, and the engine's build number.
+# GeneralsX @build Android port: the native GLES backend is statically linked.
+# Vulkan HAL selection is handled by SDL3Main.cpp through direct Turnip HAL
+# redirection; there is deliberately no AdrenoTools runtime library.
 if(ANDROID)
-    target_link_libraries(g_generals PRIVATE adrenotools d3d8gles)
+    target_link_libraries(g_generals PRIVATE d3d8gles)
 endif()
 if(NOT DEFINED ANDROID_CI_BUILD_NUMBER)
     set(ANDROID_CI_BUILD_NUMBER 0)
