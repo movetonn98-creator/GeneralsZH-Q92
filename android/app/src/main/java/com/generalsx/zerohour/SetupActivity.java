@@ -2662,11 +2662,8 @@ public class SetupActivity extends Activity {
 
         // GeneralsX @tweak Android port 18/10/2026 See RENDER_BACKEND_CHOICES_NO_VULKAN. Turning it
         // off while Vulkan is selected moves the game back to OpenGL ES.
-        com.google.android.material.materialswitch.MaterialSwitch vulkanSwitch = UiKit.switchRow(content,
-            getString(R.string.setup_switch_vulkan_experimental),
-            getString(R.string.setup_switch_vulkan_experimental_desc, getString(R.string.nav_tab_graphics)));
-        vulkanSwitch.setChecked(true);
-        vulkanSwitch.setEnabled(false);
+        UiKit.supporting(content,
+            "Renderer locked to Vulkan through Mesa Turnip v25.3.0-rc.11. OpenGL ES and ANGLE are disabled in this test build.");
         UiKit.divider(content);
 
         boolean first = true;
