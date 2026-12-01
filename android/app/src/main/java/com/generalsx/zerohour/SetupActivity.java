@@ -204,6 +204,9 @@ public class SetupActivity extends Activity {
         ThemeHelper.applyBars(this);
         setTitle(R.string.setup_window_title);
 
+        // Turnip-only Q92 test: stage the bundled driver before the user can launch.
+        applyRecommendedDriverIfNeeded();
+
         // GeneralsX @feature Android port launcher-ui-2026 08/09/2026 Which
         // bottom-navigation section to open on. Survives the recreate() the
         // language picker performs, so changing the launcher language leaves
@@ -1777,15 +1780,13 @@ public class SetupActivity extends Activity {
     // here: preserves today's actual behavior for existing installs instead
     // of silently switching anyone's renderer the next time Setup runs.
     private String getRenderBackendChoice() {
+        // This test APK has one renderer only. Ignore stale GLES/ANGLE settings
+        // left by older installs and persist Vulkan for diagnostic visibility.
         File cfg = new File(getFilesDir(), RENDER_BACKEND_CFG_NAME);
-        if (!cfg.isFile()) {
-            return RENDER_BACKEND_GLES;
+        if (!cfg.isFile() || !RENDER_BACKEND_VULKAN.equals(readFirstLine(cfg))) {
+            writeRenderBackend(RENDER_BACKEND_VULKAN);
         }
-        String value = readFirstLine(cfg);
-        if (RENDER_BACKEND_VULKAN.equals(value) || RENDER_BACKEND_GLES_ANGLE.equals(value)) {
-            return value;
-        }
-        return RENDER_BACKEND_GLES;
+        return RENDER_BACKEND_VULKAN;
     }
 
     // GeneralsX @feature Android port 06/09/2026 The GPU's own name, as its driver
@@ -1918,13 +1919,11 @@ public class SetupActivity extends Activity {
     private static final String PREF_VULKAN_MOVED = "vulkan_moved_to_gles";
 
     private boolean isVulkanUnlocked() {
-        // Show the experimental Vulkan choice on the LG Q92 test build only.
-        return isQ92Adreno620()
-            || getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_VULKAN_UNLOCKED, false);
+        return true; // Vulkan is mandatory in this Turnip-only test APK.
     }
 
     private String[] renderBackendChoices() {
-        return isVulkanUnlocked() ? RENDER_BACKEND_CHOICES : RENDER_BACKEND_CHOICES_NO_VULKAN;
+        return new String[] { RENDER_BACKEND_VULKAN };
     }
 
     /**
@@ -2112,13 +2111,8 @@ public class SetupActivity extends Activity {
             getString(R.string.setup_card_vulkan_driver), false);
 
         customDriverStatusView = UiKit.supporting(content, customDriverStatusText());
-
-        UiKit.button(content, UiKit.BTN_TONAL, R.drawable.ic_gzh_download,
-            getString(R.string.setup_button_import_driver), this::onImportCustomDriver);
-        UiKit.button(content, UiKit.BTN_DANGER, R.drawable.ic_gzh_refresh,
-            getString(R.string.setup_button_reset_driver), this::onClearCustomDriver);
-
-        UiKit.helpText(content, getString(R.string.setup_driver_help));
+        UiKit.helpText(content,
+            "Locked test profile: Mesa Turnip v25.3.0-rc.11 only. Qualcomm stock Vulkan fallback is disabled.");
     }
 
     private String customDriverStatusText() {
@@ -2132,73 +2126,65 @@ public class SetupActivity extends Activity {
         return getString(isAuto ? R.string.setup_driver_status_auto : R.string.setup_driver_status_manual, name);
     }
 
-    // GeneralsX @feature Android port 13/07/2026 Auto-applies the bundled
-    // Turnip driver on Adreno phones whose stock driver reports less than
-    // Vulkan 1.3, without touching anything if the user already imported
-    // their own driver or the phone doesn't need help. Called on every
-    // Setup launch (cheap no-op once satisfied) and again from
-    // onClearCustomDriver() so "reset" actually restores the recommended
-    // state instead of just going blank.
+    // This APK is deliberately locked to the bundled Turnip package on the
+    // LG Q92 / Adreno 620. Existing manually imported driver configs from older
+    // installs are discarded: they must never shadow the pinned test driver.
     private boolean isQ92Adreno620() {
         String gpu = detectGpuName();
         return gpu != null && gpu.contains("Adreno") && gpu.contains("620");
     }
 
     private void applyRecommendedDriverIfNeeded() {
+        File cfg = new File(getFilesDir(), CUSTOM_DRIVER_CFG_NAME);
+        File autoMarker = new File(getFilesDir(), CUSTOM_DRIVER_AUTO_MARKER_NAME);
+        File destDir = new File(getFilesDir(), CUSTOM_DRIVER_DIR_NAME);
         try {
-            File cfg = new File(getFilesDir(), CUSTOM_DRIVER_CFG_NAME);
-            File autoMarker = new File(getFilesDir(), CUSTOM_DRIVER_AUTO_MARKER_NAME);
-            boolean wasAutoInstalled = autoMarker.isFile();
-
-            boolean isQ92TestDevice = isQ92Adreno620();
-
-            // Never replace a driver the user imported manually.
-            if (cfg.isFile() && !wasAutoInstalled) {
+            if (!isQ92Adreno620()) {
+                cfg.delete();
+                autoMarker.delete();
+                deleteRecursive(destDir);
+                android.util.Log.e("GeneralsZH", "Turnip-only build requires Adreno 620; refusing other GPU");
                 return;
             }
 
-            if (isQ92TestDevice) {
-                // Experimental Vulkan path: force bundled Turnip on Q92 even
-                // if Qualcomm reports Vulkan 1.3. API version alone does not
-                // prove DXVK's required feature set is exposed correctly.
-                // Preserve the selected test driver across Setup launches,
-                // but upgrade an older automatically installed driver.
-                if (cfg.isFile() && wasAutoInstalled
-                        && Q92_TURNIP_TEST_VERSION.equals(readFirstLine(autoMarker))) {
-                    return;
-                }
-            } else {
-                // Keep the original recommendation unchanged for every other
-                // device: use Turnip only when stock Vulkan is below 1.3.
-                if (cfg.isFile() || deviceReportsVulkan13()) {
+            if (cfg.isFile() && autoMarker.isFile()
+                    && Q92_TURNIP_TEST_VERSION.equals(readFirstLine(autoMarker))) {
+                String existingName = readFirstLine(cfg);
+                File versionFile = new File(destDir, "turnip-version.txt");
+                if (existingName != null && new File(destDir, existingName).isFile()
+                        && versionFile.isFile()
+                        && "v25.3.0-rc.11".equals(readFirstLine(versionFile))) {
                     return;
                 }
             }
 
-            File destDir = new File(getFilesDir(), CUSTOM_DRIVER_DIR_NAME);
-            deleteRecursive(destDir);
+            // Remove stale manual/Qualcomm-oriented selections before copying
+            // the one approved package. There is intentionally no stock fallback.
             cfg.delete();
             autoMarker.delete();
+            deleteRecursive(destDir);
 
             if (!copyDriverAssetTree(DEFAULT_DRIVER_ASSET_DIR, destDir)) {
-                return;  // no bundled driver in this build -- use stock driver
+                throw new java.io.IOException("Bundled Turnip assets are missing");
             }
             File metaFile = new File(destDir, "meta.json");
-            if (!metaFile.isFile()) {
-                deleteRecursive(destDir);
-                return;
+            File versionFile = new File(destDir, "turnip-version.txt");
+            if (!metaFile.isFile() || !versionFile.isFile()
+                    || !"v25.3.0-rc.11".equals(readFirstLine(versionFile))) {
+                throw new java.io.IOException("Bundled Turnip version marker/meta.json is invalid");
             }
+
             String libraryName;
             try {
                 org.json.JSONObject meta = new org.json.JSONObject(readWholeFile(metaFile));
                 libraryName = meta.optString("libraryName", "");
             } catch (Exception e) {
-                libraryName = "";
+                throw new java.io.IOException("Turnip meta.json could not be parsed", e);
             }
             if (libraryName.isEmpty() || !new File(destDir, libraryName).isFile()) {
-                deleteRecursive(destDir);
-                return;
+                throw new java.io.IOException("Turnip library named by meta.json is missing");
             }
+
             try (java.io.FileWriter w = new java.io.FileWriter(cfg, false)) {
                 w.write(libraryName);
                 w.write("\n");
@@ -2207,9 +2193,11 @@ public class SetupActivity extends Activity {
                 w.write(Q92_TURNIP_TEST_VERSION);
                 w.write("\n");
             }
+            android.util.Log.i("GeneralsZH", "Pinned Mesa Turnip v25.3.0-rc.11: " + libraryName);
         } catch (Exception e) {
-            // Never let driver auto-selection take Setup down with it --
-            // worst case the phone's stock driver loads as before.
+            cfg.delete();
+            autoMarker.delete();
+            android.util.Log.e("GeneralsZH", "Turnip-only driver staging failed; Vulkan launch will be blocked", e);
         }
     }
 
@@ -2677,17 +2665,8 @@ public class SetupActivity extends Activity {
         com.google.android.material.materialswitch.MaterialSwitch vulkanSwitch = UiKit.switchRow(content,
             getString(R.string.setup_switch_vulkan_experimental),
             getString(R.string.setup_switch_vulkan_experimental_desc, getString(R.string.nav_tab_graphics)));
-        vulkanSwitch.setChecked(isVulkanUnlocked());
-        vulkanSwitch.setOnCheckedChangeListener((button, checked) -> {
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                .putBoolean(PREF_VULKAN_UNLOCKED, checked).apply();
-            if (!checked && RENDER_BACKEND_VULKAN.equals(getRenderBackendChoice())
-                    && writeRenderBackend(RENDER_BACKEND_GLES)) {
-                Toast.makeText(this, R.string.setup_toast_render_backend_saved, Toast.LENGTH_LONG).show();
-            }
-            // The DXVK diagnostics below come and go with it.
-            button.post(() -> showTab(TAB_TOOLS));
-        });
+        vulkanSwitch.setChecked(true);
+        vulkanSwitch.setEnabled(false);
         UiKit.divider(content);
 
         boolean first = true;
