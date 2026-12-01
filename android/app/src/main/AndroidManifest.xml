@@ -79,15 +79,15 @@
          with READ_EXTERNAL_STORAGE granted, File.listFiles() cannot see the game's .big files in
          shared storage. The flag only has an effect on Android 10; Android 11+ ignores it and
          uses MANAGE_EXTERNAL_STORAGE ("All files access") as before. -->
+    <!-- Keep Android HWUI from preloading the Qualcomm Vulkan ICD before
+         the native Turnip hook is installed. Native SDL/DXVK Vulkan rendering
+         uses its own ANativeWindow/Vulkan surface and is unaffected. -->
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="true"
         android:isGame="true"
         android:appCategory="game"
-        <!-- Keep Android HWUI from preloading the Qualcomm Vulkan ICD before
-             the native Turnip hook is installed. Native SDL/DXVK Vulkan rendering
-             uses its own ANativeWindow/Vulkan surface and is unaffected. -->
         android:hardwareAccelerated="false"
         android:supportsRtl="true"
         android:requestLegacyExternalStorage="true">
