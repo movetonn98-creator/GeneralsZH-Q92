@@ -297,30 +297,13 @@ static void FilterPipeWireOpenAL()
 /**
  * TryLoadCustomVulkanDriver
  *
- * GeneralsX @feature Android port 10/07/2026 Optional user-supplied Vulkan
- * driver (most commonly a Mesa Turnip build for Adreno GPUs), loaded via
- * libadrenotools (https://github.com/bylaws/libadrenotools, BSD-2-Clause).
- * adrenotools installs a linker-namespace-bypass hook that transparently
- * redirects EVERY later dlopen("libvulkan.so") call in this process to the
- * custom driver -- including DXVK's own internal load in
- * references/fbraz3-dxvk/src/vulkan/vulkan_loader.cpp, which is a separate
- * meson-built .so and is never patched or made aware of this. Must run
- * before that first happens, i.e. before SDL_Vulkan_LoadLibrary() below.
+ * Load the APK's pinned Mesa Turnip v25.3.0-rc.11 through libadrenotools.
+ * This Q92 test build is fail-closed: the hook and driver package must both
+ * be present before SDL or DXVK can load Vulkan. The matching libadrenotools
+ * patch refuses to fall back to Android's Qualcomm vendor ICD if Turnip fails.
  *
- * The Setup app (SetupActivity.java) writes <internalPath>/custom_driver.cfg
- * (one line: the driver .so's soname) and unpacks the driver itself into
- * <internalPath>/custom_driver/ -- either because the user imported one via
- * its "Custom Vulkan Driver" section, or because
- * applyRecommendedDriverIfNeeded() auto-selected the bundled Turnip build
- * for an Adreno phone whose stock driver reports less than Vulkan 1.3. Both
- * files are absent when neither applies, in which case this is a no-op and
- * the stock vendor driver loads exactly as before.
- *
- * Adreno-only: Turnip has no Mali backend, so this cannot help phones whose
- * GPU is Mali (see the Mali-G76 case documented further down this file) --
- * those remain capped at whatever Vulkan version their proprietary driver
- * reports. What it DOES help: Adreno phones whose stock driver reports
- * Vulkan 1.1/1.2 while DXVK 2.6 needs 1.3.
+ * The hook must be installed before SDL_Vulkan_LoadLibrary() because DXVK's
+ * separate Vulkan loader also dlopens libvulkan.so later in the process.
  */
 static bool TryLoadCustomVulkanDriver(const char *internalPath)
 {
