@@ -156,33 +156,14 @@ extern Int GameMain();
  *
  * GeneralsX @bugfix BenderAI 06/03/2026
  */
-/**
- * GeneralsX @build Android port render-backend picker 07/09/2026 - the
- * Vulkan/GLES/GLES+ANGLE decision (render_backend.cfg / env var fallback) is
- * made once, in d3d8gles_ShouldUseVulkanBackend()/d3d8gles_ShouldUseANGLE()
- * (Core/Libraries/Source/d3d8gles/src/d3d8gles.cpp -- see d3d8gles.h's
- * comment on them for why). This used to be its own separate copy of the
- * same check; it drifted out of sync with dx8wrapper.cpp's copy the moment
- * the Setup app's picker was added to only one of them, producing a Vulkan
- * SDL window paired with a GLES D3D8 backend underneath it and a black
- * screen. Thin wrappers here just adapt the shared bool to this file's
- * existing UseVulkanBackend()/UseANGLE() call sites.
- */
+// Q92 Turnip-only profile: the shared Android selector is hardwired to
+// Vulkan. Other platforms retain their existing Vulkan-first behavior.
 static bool UseVulkanBackend()
 {
 #if defined(__ANDROID__)
 	return d3d8gles_ShouldUseVulkanBackend();
 #else
 	return true;
-#endif
-}
-
-static bool UseANGLE()
-{
-#if defined(__ANDROID__)
-	return d3d8gles_ShouldUseANGLE();
-#else
-	return false;
 #endif
 }
 
@@ -1163,52 +1144,7 @@ int main(int argc, char* argv[])
 			fprintf(stderr, "FATAL: Turnip-only build resolved a non-Vulkan backend\n");
 			return 1;
 		}
-		if (!useVulkan && UseANGLE()) {
-			SDL_SetHint(SDL_HINT_EGL_LIBRARY, "libEGL_angle.so");
 
-			// GeneralsX @bugfix Android port 08/30/2026 A Redmi Note 8 Pro
-			// (Mali-G76) device log showed the whole-frame vertical-flip bug
-			// that bd2a2379 (gles_pipeline.cpp) already fixed and verified
-			// against the SYSTEM GLES driver reappearing specifically once
-			// this device's GLES backend routed through ANGLE
-			// ("[d3d8gles] GLES backend: libGLESv2_angle.so" in the log).
-			// The same device's Vulkan/DXVK path has never shown this --
-			// DXVK's swapchain creation hardcodes
-			// VkSwapchainCreateInfoKHR::preTransform = IDENTITY
-			// unconditionally (dxvk_presenter.cpp) and just lets
-			// SurfaceFlinger do a compositor-side rotation blit if the
-			// surface's actual currentTransform isn't identity -- always
-			// correct, if marginally less efficient. ANGLE instead reads
-			// the surface's real currentTransform and internally
-			// "pre-rotates" its own rendering (vertex positions, viewport,
-			// scissor, render-pass area -- see ANGLE's SurfaceVk.cpp,
-			// enablePreRotateSurfaces, enabled by default on Android) to
-			// avoid that compositor blit. 90/270-degree pre-rotation is the
-			// common case on portrait-primary phones and well exercised;
-			// 180 degrees (this device apparently reports a landscape
-			// window rotated 180 from what most phones consider forward
-			// landscape -- see the reverted 106cd23 for the same finding
-			// via Android's orientation API) is a much rarer path through
-			// the same ANGLE code and a very plausible place for a
-			// device-specific bug to hide. Disabling this ANGLE feature
-			// makes it fall back to declaring IDENTITY and relying on the
-			// same compositor-blit behavior already confirmed correct via
-			// DXVK on this exact device, instead of ANGLE's own internal
-			// compensation math.
-			// A/B switch for Adreno devices: create gx_angle_prerotate.txt in the
-			// game's working directory to let ANGLE use its default surface
-			// pre-rotation path. Without the marker, preserve the known-safe
-			// behavior (pre-rotation disabled). This isolates the compositor-blit
-			// cost without changing any other renderer optimization.
-			FILE *anglePreRotateIn = fopen("gx_angle_prerotate.txt", "r");
-			const bool anglePreRotateRequested = anglePreRotateIn != nullptr;
-			if (anglePreRotateIn)
-				fclose(anglePreRotateIn);
-			if (!anglePreRotateRequested)
-				setenv("ANGLE_FEATURE_OVERRIDES_DISABLED", "enablePreRotateSurfaces", 1);
-			fprintf(stderr, "[ANGLE-DIAG] enablePreRotateSurfaces: %s\\n",
-				anglePreRotateRequested ? "ANGLE default (marker enabled)" : "disabled (safe default)");
-		}
 #endif
 		if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
 			fprintf(stderr, "FATAL: Failed to initialize SDL3: %s\n", SDL_GetError());
