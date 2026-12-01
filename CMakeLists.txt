@@ -76,9 +76,9 @@ if(SAGE_USE_SDL3)
     include(cmake/sdl3.cmake)
 endif()
 
-# Direct Mesa Turnip Android HAL loading through the app-private Vulkan loader hook.
-# No AdrenoTools runtime dependency; Android's system Vulkan loader retains WSI and dispatch.
-include(cmake/bytehook.cmake)
+# NetherSX2-derived Android linker-namespace Vulkan shim. It loads a private copy of
+# the system Vulkan loader and redirects its HAL request to the bundled Turnip driver.
+include(cmake/turnip-vulkan-shim.cmake)
 
 # Define a dummy stlport target when not on VC6.
 if (IS_VS6_BUILD)

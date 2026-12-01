@@ -53,7 +53,7 @@ if [[ -z "${READELF}" || ! -x "${READELF}" ]]; then
     exit 1
 fi
 
-# --- 0. stage and validate the direct Turnip Android HAL ----------------------
+# --- 0. stage and validate the Turnip namespace HAL ----------------------
 # --- 1. native libraries -----------------------------------------------------
 
 # Mesa's Android build (android-stub=true) exports HMI and is itself the HAL.
@@ -134,6 +134,9 @@ declare -a REQUIRED_LIBS=(
     "_deps/sdl3-build/libSDL3.so"
     "libdxvk_d3d8.so"
     "libdxvk_d3d9.so"
+    "turnip-shim/libvulkad.so"
+    "turnip-shim/libhook_impl.so"
+    "turnip-shim/libmain_hook.so"
 )
 for rel in "${REQUIRED_LIBS[@]}"; do
     src="${BUILD_DIR}/${rel}"
@@ -159,8 +162,6 @@ declare -a RUNTIME_LIB_CANDIDATES=(
     "libSDL3_image.so:_deps/sdl3_image-build/libSDL3_image.so"
     "libopenal.so:_deps/openal_soft-build/libopenal.so"
     "libgamespy.so:libgamespy.so"
-    # Runtime-loaded support libraries for the direct Turnip HAL bridge.
-    "libbytehook.so:turnip-hal/libbytehook.so"
 )
 for entry in "${RUNTIME_LIB_CANDIDATES[@]}"; do
     name="${entry%%:*}"
@@ -177,8 +178,8 @@ for entry in "${RUNTIME_LIB_CANDIDATES[@]}"; do
 done
 
 
-# Install the real Mesa Android HAL in nativeLibraryDir. ByteHook returns this
-# exact dlopen handle when Android's system Vulkan loader asks for vulkan.<board>.so.
+# Stage the real Mesa Android HAL in nativeLibraryDir. The private namespace
+# hook loads this exact soname when Android's Vulkan loader requests vulkan.<board>.so.
 cp "${TURNIP_DRIVER_SOURCE}" "${JNILIBS}/libvulkan_freedreno.so"
 for dep in "${STAGING}/default_driver/"*.so; do
     [[ -f "${dep}" ]] || continue
@@ -195,12 +196,13 @@ for dep in "${STAGING}/default_driver/"*.so; do
     fi
 done
 
-BYTEHOOK_SYMBOLS="$("${READELF}" --dyn-syms -W "${JNILIBS}/libbytehook.so")"
-for symbol in bytehook_init bytehook_hook_partial bytehook_get_prev_func bytehook_pop_stack bytehook_get_mode; do
-    if ! grep -F "${symbol}" <<<"${BYTEHOOK_SYMBOLS}" >/dev/null; then
-        echo "ERROR: libbytehook.so does not export ${symbol}"
+# These libraries are loaded by soname from ApplicationInfo.nativeLibraryDir.
+# useLegacyPackaging=true in Gradle is required for the linker namespace paths.
+for lib in libvulkad.so libhook_impl.so libmain_hook.so; do
+    test -s "${JNILIBS}/${lib}" || {
+        echo "ERROR: namespace shim library missing from nativeLibraryDir: ${lib}"
         exit 1
-    fi
+    }
 done
 
 # libc++_shared.so from the NDK (ANDROID_STL=c++_shared)
@@ -405,13 +407,13 @@ if [[ ! -f "${APK}" ]]; then
 fi
 echo "==> APK: ${APK}"
 APK_ENTRIES="$(unzip -Z1 "${APK}")"
-for lib in libbytehook.so libvulkan_freedreno.so; do
+for lib in libvulkad.so libhook_impl.so libmain_hook.so libvulkan_freedreno.so; do
     if ! grep -Fxq "lib/arm64-v8a/${lib}" <<<"${APK_ENTRIES}"; then
-        echo "ERROR: APK is missing required direct-Turnip runtime library ${lib}"
+        echo "ERROR: APK is missing required Turnip namespace runtime library ${lib}"
         exit 1
     fi
 done
-echo "==> Verified direct Turnip runtime libraries in APK"
+echo "==> Verified Turnip namespace shim and driver libraries in APK"
 
 if [[ $DO_INSTALL -eq 1 ]]; then
     command -v adb >/dev/null 2>&1 || { echo "ERROR: adb not found on PATH"; exit 1; }

@@ -75,14 +75,8 @@ if [[ $CONFIGURE_ONLY -eq 1 ]]; then
 fi
 
 echo "==> Building z_generals (libmain.so) + DXVK d3d8/d3d9"
-# GeneralsX @bugfix Android port 10/07/2026 main_hook/file_redirect_hook/
-# gsl_alloc_hook/hook_impl (cmake/adrenotools.cmake) are separate shared
-# libraries adrenotools_open_libvulkan() dlopen()s by path at runtime -- they
-# are NOT a link-time dependency of z_generals (which only links the static
-# "adrenotools" lib), so a targeted Ninja build never produces them unless
-# named explicitly here. Missing this list is exactly what made
-# package-android-zh.sh's "libmain_hook.so not found" check fail on the
-# first CI run of the Custom Vulkan Driver feature.
+# The NetherSX2-derived namespace loader is runtime-loaded by SDL3.
+# Build its three shared libraries explicitly in this targeted local workflow.
 # GeneralsX @build Android port 08/09/2026 Force the crash handler to recompile every
 # build, so the "[build compiled ...]" stamp it prints is the stamp of THIS build.
 # It bakes in __DATE__/__TIME__, and nothing normally edits that file, so an
@@ -93,7 +87,7 @@ echo "==> Building z_generals (libmain.so) + DXVK d3d8/d3d9"
 touch "${PROJECT_ROOT}/GeneralsMD/Code/Main/AndroidCrashHandler.cpp"
 
 cmake --build "${BUILD_DIR}" --target z_generals dxvk_d3d8_install \
-    main_hook file_redirect_hook gsl_alloc_hook hook_impl
+    q92_turnip_vulkan_shim
 
 # --- artifact verification ---------------------------------------------------
 # Silent fallbacks all exit 0; check what actually got built.
@@ -118,6 +112,12 @@ fi
 for lib in libdxvk_d3d8.so libdxvk_d3d9.so; do
     if [[ ! -f "${BUILD_DIR}/${lib}" ]]; then
         echo "ERROR: ${BUILD_DIR}/${lib} missing — DXVK build failed upstream of packaging."
+        exit 1
+    fi
+done
+for lib in libvulkad.so libhook_impl.so libmain_hook.so; do
+    if [[ ! -f "${BUILD_DIR}/turnip-shim/${lib}" ]]; then
+        echo "ERROR: ${BUILD_DIR}/turnip-shim/${lib} missing — namespace shim build failed."
         exit 1
     fi
 done

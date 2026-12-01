@@ -115,7 +115,7 @@ android {
 
     packagingOptions {
         jniLibs {
-            // Direct Turnip HAL bridge and ByteHook load app-private native libraries by
+            // The Turnip namespace shim and HAL load app-private native libraries by
             // name from ApplicationInfo.nativeLibraryDir. Keep them extracted.
             useLegacyPackaging true
 
@@ -132,7 +132,7 @@ android {
             // (DX8Wrapper::Draw -> SortingRendererClass::Flush_Sorting_Pool ->
             // RTS3DScene::Flush -> libdxvk_d3d9.so, fault addr 0x2000000001)
             // only when the libs are stripped; keeping symbols fixes it.
-            keepDebugSymbols += ['**/libdxvk_d3d8.so', '**/libdxvk_d3d9.so', '**/libbytehook.so', '**/libvulkan_freedreno.so']
+            keepDebugSymbols += ['**/libdxvk_d3d8.so', '**/libdxvk_d3d9.so', '**/libvulkad.so', '**/libhook_impl.so', '**/libmain_hook.so', '**/libvulkan_freedreno.so']
         }
     }
 }

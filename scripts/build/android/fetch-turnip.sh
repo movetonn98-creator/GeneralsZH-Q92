@@ -3,8 +3,8 @@
 # as the mandatory Vulkan ICD for the Q92 Turnip-only test APK.
 #
 # SetupActivity installs this exact package and SDL3Main.cpp refuses to launch
-# if it is missing. The app-private HAL adapter refuses to fall back to
-# Android's stock Qualcomm Vulkan implementation.
+# if it is missing. The NetherSX2-derived namespace shim routes the Android
+# Vulkan loader to this HAL and fails closed instead of using Qualcomm stock.
 #
 # Pinned release: same build validated in the wild by the fadi-labib/
 # Generals-Android community port (v25.3.0-rc.11, targets Adreno 6xx/7xx).

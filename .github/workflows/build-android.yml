@@ -283,11 +283,10 @@ jobs:
           set -euo pipefail
           bash -n scripts/build/android/fetch-turnip.sh
           bash -n scripts/build/android/package-android-zh.sh
-          # The direct Turnip HAL implementation replaced libadrenotools.
-          # Catch stale link targets before CMake/Ninja reaches the linker.
-          if grep -R -n -E '(^|[[:space:]])adrenotools([[:space:]]|$)' \
+          # The namespace shim is self-contained; catch stale runtime/build dependencies.
+          if grep -R -n -E '(^|[[:space:]])(adrenotools|bytehook)([[:space:]]|$)' \
               --include='CMakeLists.txt' --include='*.cmake' .; then
-            echo "::error::Stale libadrenotools CMake reference remains; direct Turnip HAL builds must not link it."
+            echo "::error::Stale AdrenoTools/ByteHook dependency remains in the namespace-shim build."
             exit 1
           fi
 
@@ -315,10 +314,10 @@ jobs:
           # ninja -k 0: keep going past failures so ONE run surfaces every
           # cross-compile error in the 1.6M-LOC engine instead of one per
           # round-trip; the exit code still fails the step when anything broke.
-          # ByteHook and the Android Turnip HAL adapter are runtime-loaded
-          # libraries, so build them explicitly alongside libmain and DXVK.
+          # The NetherSX2-derived namespace shim is runtime-loaded by SDL3.
+          # Build its three shared libraries in the same single Ninja invocation.
           cmake --build build/${{ env.PRESET }} --target z_generals dxvk_d3d8_install \
-            bytehook -- -k 0 2>&1 | tee logs/build_android.log
+            q92_turnip_vulkan_shim -- -k 0 2>&1 | tee logs/build_android.log
           ccache --show-stats
 
       - name: Verify artifacts
@@ -363,9 +362,19 @@ jobs:
           for lib in libdxvk_d3d8.so libdxvk_d3d9.so; do
             [ -f "build/${{ env.PRESET }}/$lib" ] || { echo "::error::$lib missing"; exit 1; }
           done
-          for lib in turnip-hal/libbytehook.so; do
+          for lib in turnip-shim/libvulkad.so turnip-shim/libhook_impl.so turnip-shim/libmain_hook.so; do
             [ -f "build/${{ env.PRESET }}/$lib" ] || { echo "::error::$lib missing"; exit 1; }
           done
+          SHIM_SYMBOLS="$("$READELF" --dyn-syms -W "build/${{ env.PRESET }}/turnip-shim/libvulkad.so")"
+          grep -F "q92_turnip_shim_status" <<<"$SHIM_SYMBOLS" >/dev/null || {
+            echo "::error::libvulkad.so does not export q92_turnip_shim_status"; exit 1; }
+          grep -F "vkGetInstanceProcAddr" <<<"$SHIM_SYMBOLS" >/dev/null || {
+            echo "::error::libvulkad.so does not export vkGetInstanceProcAddr"; exit 1; }
+          HOOK_SYMBOLS="$("$READELF" --dyn-syms -W "build/${{ env.PRESET }}/turnip-shim/libmain_hook.so")"
+          grep -F "android_dlopen_ext" <<<"$HOOK_SYMBOLS" >/dev/null || {
+            echo "::error::libmain_hook.so missing android_dlopen_ext interposer"; exit 1; }
+          grep -F "android_load_sphal_library" <<<"$HOOK_SYMBOLS" >/dev/null || {
+            echo "::error::libmain_hook.so missing android_load_sphal_library interposer"; exit 1; }
           strings "build/${{ env.PRESET }}/libdxvk_d3d9.so" | grep -q Sdl3WsiDriver || {
             echo "::error::libdxvk_d3d9.so built without the SDL3 WSI (silent fallback)"; exit 1; }
           echo "Artifacts verified: AArch64 libmain.so + DXVK with SDL3 WSI"
