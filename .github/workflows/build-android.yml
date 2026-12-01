@@ -289,7 +289,7 @@ jobs:
           GX_ANDROID_STAGING: ${{ github.workspace }}/android-staging
         run: |
           set -euo pipefail
-          GX_DEFAULT_DRIVER="${GX_ANDROID_STAGING}/default_driver" ./scripts/build/android/fetch-turnip.sh
+          GX_DEFAULT_DRIVER="${GX_ANDROID_STAGING}/default_driver" bash ./scripts/build/android/fetch-turnip.sh
 
       - name: Configure CMake (Android)
         run: |
@@ -455,7 +455,7 @@ jobs:
           GX_ANDROID_VERSION_CODE: ${{ steps.artifact.outputs.version_code }}
           GX_ANDROID_VERSION_NAME: ${{ steps.artifact.outputs.version_name }}
         run: |
-          ./scripts/build/android/package-android-zh.sh
+          bash ./scripts/build/android/package-android-zh.sh
 
       - name: Locate APK
         id: locate
