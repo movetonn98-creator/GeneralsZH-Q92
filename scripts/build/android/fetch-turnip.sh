@@ -8,9 +8,8 @@
 #
 # Pinned release: same build validated in the wild by the fadi-labib/
 # Generals-Android community port (v25.3.0-rc.11, targets Adreno 6xx/7xx).
-# No checksum pin here (network access to release assets wasn't available
-# when this script was written) -- validated by content instead: must unzip
-# to an AArch64 .so plus a meta.json naming it.
+# The release asset is SHA-256 pinned below and then checked for an AArch64
+# shared library plus a meta.json naming it.
 set -euo pipefail
 
 TURNIP_VERSION="v25.3.0-rc.11"
