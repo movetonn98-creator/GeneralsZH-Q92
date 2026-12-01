@@ -298,10 +298,20 @@ fi
 # their own driver; a no-op everywhere else, including all non-Adreno GPUs.
 # Lives in its own top-level assets/ folder (not gamedata/): it's extracted
 # to app-private internal storage, not the user's external game-data folder.
-if [[ ! -f "${STAGING}/default_driver/meta.json" ]]; then
-    echo "==> Default Vulkan driver not staged yet; fetching Turnip"
+if [[ ! -f "${STAGING}/default_driver/meta.json" \
+      || ! -f "${STAGING}/default_driver/turnip-version.txt" \
+      || "$(cat "${STAGING}/default_driver/turnip-version.txt" 2>/dev/null || true)" != "v25.3.0-rc.11" ]]; then
+    echo "==> Pinned Mesa Turnip v25.3.0-rc.11 missing/outdated; fetching it"
     GX_DEFAULT_DRIVER="${STAGING}/default_driver" "${PROJECT_ROOT}/scripts/build/android/fetch-turnip.sh"
 fi
+grep -Fxq "v25.3.0-rc.11" "${STAGING}/default_driver/turnip-version.txt" || {
+    echo "ERROR: APK packaging requires the pinned Mesa Turnip v25.3.0-rc.11 package"
+    exit 1
+}
+test -s "${STAGING}/default_driver/meta.json" || {
+    echo "ERROR: bundled Turnip meta.json is missing"
+    exit 1
+}
 rm -rf "${DEFAULT_DRIVER_ASSETS}"
 mkdir -p "${DEFAULT_DRIVER_ASSETS}"
 cp -R "${STAGING}/default_driver/." "${DEFAULT_DRIVER_ASSETS}/"
