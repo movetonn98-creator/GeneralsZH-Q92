@@ -292,6 +292,11 @@ test -s "${STAGING}/default_driver/meta.json" || {
     echo "ERROR: bundled Turnip meta.json is missing"
     exit 1
 }
+TURNIP_LIBRARY_NAME="$(grep -o '"libraryName"[[:space:]]*:[[:space:]]*"[^"]*"' "${STAGING}/default_driver/meta.json" | sed -E 's/.*"([^"]+)"$/\1/')"
+if [[ -z "${TURNIP_LIBRARY_NAME}" || ! -s "${STAGING}/default_driver/${TURNIP_LIBRARY_NAME}" ]]; then
+    echo "ERROR: bundled Turnip library named by meta.json is missing"
+    exit 1
+fi
 rm -rf "${DEFAULT_DRIVER_ASSETS}"
 mkdir -p "${DEFAULT_DRIVER_ASSETS}"
 cp -R "${STAGING}/default_driver/." "${DEFAULT_DRIVER_ASSETS}/"
