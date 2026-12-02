@@ -15,7 +15,7 @@
 diff --git a/src/video/android/SDL_androidvulkan.c b/src/video/android/SDL_androidvulkan.c
 --- a/src/video/android/SDL_androidvulkan.c
 +++ b/src/video/android/SDL_androidvulkan.c
-@@ -31,6 +31,7 @@
+@@ -32,4 +32,5 @@
  
  #include "SDL_androidvideo.h"
  #include "SDL_androidwindow.h"
@@ -23,7 +23,7 @@ diff --git a/src/video/android/SDL_androidvulkan.c b/src/video/android/SDL_andro
  
  #include "SDL_androidvulkan.h"
  
-@@ -127,23 +128,45 @@ bool Android_Vulkan_CreateSurface(SDL_VideoDevice *_this,
+@@ -130,26 +131,52 @@ bool Android_Vulkan_CreateSurface(SDL_VideoDevice *_this,
                                   const struct VkAllocationCallbacks *allocator,
                                   VkSurfaceKHR *surface)
  {
@@ -96,7 +96,7 @@ diff --git a/src/video/android/SDL_androidvulkan.c b/src/video/android/SDL_andro
 diff --git a/src/core/android/SDL_android.c b/src/core/android/SDL_android.c
 --- a/src/core/android/SDL_android.c
 +++ b/src/core/android/SDL_android.c
-@@ -1313,6 +1313,9 @@ JNIEXPORT void JNICALL SDL_JAVA_INTERFACE(onNativeSurfaceDestroyed)(JNIEnv *env, jclass jcls)
+@@ -1315,6 +1315,9 @@ JNIEXPORT void JNICALL SDL_JAVA_INTERFACE(onNativeSurfaceDestroyed)(JNIEnv *env, jclass jcls)
          if (data->native_window) {
              ANativeWindow_release(data->native_window);
              data->native_window = NULL;
