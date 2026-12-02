@@ -1,0 +1,109 @@
+# SDL 3.4.2 Android Vulkan surface lifetime fix
+#
+# Android's surfaceDestroyed callback releases and nulls SDL_WindowData::native_window
+# while holding Android_ActivityMutex. Android_Vulkan_CreateSurface previously read
+# that pointer without the same lock, allowing DXVK's render thread to race the
+# callback and pass a released/null ANativeWindow into vkCreateAndroidSurfaceKHR.
+#
+# Serialize Vulkan surface creation with the lifecycle callbacks. If the Activity is
+# paused, wait for it to become active; if it is active but the SurfaceView has not
+# delivered surfaceCreated yet, wait until the native window is restored. The mutex
+# remains held through vkCreateAndroidSurfaceKHR so surfaceDestroyed cannot release
+# the ANativeWindow during the call.
+#
+# Based on libsdl-org/SDL release-3.4.2; keep this patch scoped to Android.
+diff --git a/src/video/android/SDL_androidvulkan.c b/src/video/android/SDL_androidvulkan.c
+--- a/src/video/android/SDL_androidvulkan.c
++++ b/src/video/android/SDL_androidvulkan.c
+@@ -31,6 +31,7 @@
+ 
+ #include "SDL_androidvideo.h"
+ #include "SDL_androidwindow.h"
++#include "SDL_androidevents.h"
+ 
+ #include "SDL_androidvulkan.h"
+ 
+@@ -127,23 +128,45 @@ bool Android_Vulkan_CreateSurface(SDL_VideoDevice *_this,
+                                  const struct VkAllocationCallbacks *allocator,
+                                  VkSurfaceKHR *surface)
+ {
+-    SDL_WindowData *windowData = window->internal;
+     PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr =
+         (PFN_vkGetInstanceProcAddr)_this->vulkan_config.vkGetInstanceProcAddr;
+-    PFN_vkCreateAndroidSurfaceKHR vkCreateAndroidSurfaceKHR =
+-        (PFN_vkCreateAndroidSurfaceKHR)vkGetInstanceProcAddr(
+-            instance,
+-            "vkCreateAndroidSurfaceKHR");
++    PFN_vkCreateAndroidSurfaceKHR vkCreateAndroidSurfaceKHR;
+     VkAndroidSurfaceCreateInfoKHR createInfo;
+     VkResult result;
+ 
+     if (!_this->vulkan_config.loader_handle) {
+         return SDL_SetError("Vulkan is not loaded");
+     }
+ 
++    if (!vkGetInstanceProcAddr) {
++        return SDL_SetError("Vulkan loader has no vkGetInstanceProcAddr");
++    }
++
++    vkCreateAndroidSurfaceKHR =
++        (PFN_vkCreateAndroidSurfaceKHR)vkGetInstanceProcAddr(instance, "vkCreateAndroidSurfaceKHR");
+     if (!vkCreateAndroidSurfaceKHR) {
+         return SDL_SetError(VK_KHR_ANDROID_SURFACE_EXTENSION_NAME
+                             " extension is not enabled in the Vulkan instance.");
+     }
+ 
+-    SDL_zero(createInfo);
+-    createInfo.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
+-    createInfo.pNext = NULL;
+-    createInfo.flags = 0;
+-    createInfo.window = windowData->native_window;
+-    result = vkCreateAndroidSurfaceKHR(instance, &createInfo, allocator, surface);
++    // GeneralsX @bugfix Android port 02/12/2026 The SurfaceView can be destroyed
++    // while DXVK's render thread is trying to recreate its presenter after focus
++    // loss. Android's onNativeSurfaceDestroyed() releases and nulls native_window
++    // under Android_ActivityMutex; use the same lock and wait for the replacement
++    // window instead of racing that callback or passing a stale pointer to Vulkan.
++    for (;;) {
++        if (!Android_WaitActiveAndLockActivity()) {
++            return false;
++        }
++
++        SDL_WindowData *windowData = window->internal;
++        if (!windowData) {
++            Android_UnlockActivityMutex();
++            return SDL_SetError("Android window was destroyed before Vulkan surface creation");
++        }
++
++        if (windowData->native_window) {
++            SDL_zero(createInfo);
++            createInfo.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
++            createInfo.pNext = NULL;
++            createInfo.flags = 0;
++            createInfo.window = windowData->native_window;
++            result = vkCreateAndroidSurfaceKHR(instance, &createInfo, allocator, surface);
++            Android_UnlockActivityMutex();
++            break;
++        }
++
++        Android_UnlockActivityMutex();
++        SDL_Delay(50);
++    }
++
+     if (result != VK_SUCCESS) {
+         if (result == VK_ERROR_NATIVE_WINDOW_IN_USE_KHR) {
+             return SDL_SetError("vkCreateAndroidSurfaceKHR failed: %s, was the window created with SDL_WINDOW_VULKAN?", SDL_Vulkan_GetResultString(result));
+diff --git a/src/core/android/SDL_android.c b/src/core/android/SDL_android.c
+--- a/src/core/android/SDL_android.c
++++ b/src/core/android/SDL_android.c
+@@ -1313,6 +1313,9 @@ JNIEXPORT void JNICALL SDL_JAVA_INTERFACE(onNativeSurfaceDestroyed)(JNIEnv *env, jclass jcls)
+         if (data->native_window) {
+             ANativeWindow_release(data->native_window);
+             data->native_window = NULL;
+         }
++
++        // Do not leave a stale native-window handle visible through SDL window properties.
++        SDL_SetPointerProperty(SDL_GetWindowProperties(Android_Window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, NULL);
+ 
+         // GL Context handling is done in the event loop because this function is run from the Java thread
+     }
