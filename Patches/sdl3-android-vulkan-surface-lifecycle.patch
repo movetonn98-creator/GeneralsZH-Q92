@@ -5,25 +5,16 @@
 # that pointer without the same lock, allowing DXVK's render thread to race the
 # callback and pass a released/null ANativeWindow into vkCreateAndroidSurfaceKHR.
 #
-# Serialize Vulkan surface creation with the lifecycle callbacks. If the Activity is
-# paused, wait for it to become active; if it is active but the SurfaceView has not
-# delivered surfaceCreated yet, wait until the native window is restored. The mutex
-# remains held through vkCreateAndroidSurfaceKHR so surfaceDestroyed cannot release
-# the ANativeWindow during the call.
+# Serialize Vulkan surface creation with the lifecycle callbacks. If the native
+# window is temporarily unavailable, wait for surfaceCreated to install its
+# replacement. Hold the mutex through vkCreateAndroidSurfaceKHR so surfaceDestroyed
+# cannot release the ANativeWindow during the call.
 #
 # Based on libsdl-org/SDL release-3.4.2; keep this patch scoped to Android.
 diff --git a/src/video/android/SDL_androidvulkan.c b/src/video/android/SDL_androidvulkan.c
 --- a/src/video/android/SDL_androidvulkan.c
 +++ b/src/video/android/SDL_androidvulkan.c
-@@ -32,6 +32,7 @@
- 
- #include "SDL_androidvideo.h"
- #include "SDL_androidwindow.h"
-+#include "SDL_androidevents.h"
- 
- #include "SDL_androidvulkan.h"
- 
-@@ -127,31 +128,58 @@ bool Android_Vulkan_CreateSurface(SDL_VideoDevice *_this,
+@@ -127,31 +127,55 @@ bool Android_Vulkan_CreateSurface(SDL_VideoDevice *_this,
                                   const struct VkAllocationCallbacks *allocator,
                                   VkSurfaceKHR *surface)
  {
@@ -65,10 +56,7 @@ diff --git a/src/video/android/SDL_androidvulkan.c b/src/video/android/SDL_andro
 +    // under Android_ActivityMutex; use the same lock and wait for the replacement
 +    // window instead of racing that callback or passing a stale pointer to Vulkan.
 +    for (;;) {
-+        if (!Android_WaitActiveAndLockActivity()) {
-+            return false;
-+        }
-+
++        Android_LockActivityMutex();
 +        SDL_WindowData *windowData = window->internal;
 +        if (!windowData) {
 +            Android_UnlockActivityMutex();
