@@ -6295,8 +6295,8 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			canPathThroughUnits = obj->getAIUpdateInterface()->canPathThroughUnits();
 		}
 		Bool isCrusher = obj ? obj->getCrusherLevel() > 0 : false;
-		const LocomotorSurfaceTypeMask validSurfaces = validSurfaces;
-		const Bool isDownhillOnly = isDownhillOnly;
+		const LocomotorSurfaceTypeMask validSurfaces = locomotorSet.getValidSurfaces();
+		const Bool isDownhillOnly = locomotorSet.isDownhillOnly();
 		if (attackDistance==NO_ATTACK && !m_isTunneling && !isDownhillOnly && goalCell) {
 			ExamineCellsStruct info;
 			info.thePathfinder = this;
