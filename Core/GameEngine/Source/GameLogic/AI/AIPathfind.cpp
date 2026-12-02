@@ -6186,7 +6186,8 @@ bool Pathfinder::checkCellOutsideExtents(ICoord2D& cell) {
 struct ExamineCellsStruct
 {
 	Pathfinder					*thePathfinder;
-	const LocomotorSet	*theLoco;
+	LocomotorSurfaceTypeMask acceptableSurfaces;
+	Bool							isCrusher;
 	Bool								centerInCell;
 	Bool								isHuman;
 	Int									radius;
@@ -6197,10 +6198,10 @@ struct ExamineCellsStruct
 /*static*/ Int Pathfinder::examineCellsCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData)
 {
 	ExamineCellsStruct* d = (ExamineCellsStruct*)userData;
-	Bool isCrusher = d->obj ? d->obj->getCrusherLevel() > 0 : false;
+	Bool isCrusher = d->isCrusher;
 	if (d->thePathfinder->m_isTunneling) return 1; // abort.
 	if (from && to) {
-			if (!d->thePathfinder->validMovementPosition( isCrusher, d->theLoco->getValidSurfaces(), to, from )) {
+			if (!d->thePathfinder->validMovementPosition( isCrusher, d->acceptableSurfaces, to, from )) {
 				return 1;
 			}
 			if ( (to->getLayer() == LAYER_GROUND) && !d->thePathfinder->m_zoneManager.isPassable(to_x, to_y) ) {
@@ -6224,7 +6225,7 @@ struct ExamineCellsStruct
 			info.centerInCell = d->centerInCell;
 			info.radius = d->radius;
 			info.considerTransient = false;
-			info.acceptableSurfaces = d->theLoco->getValidSurfaces();
+			info.acceptableSurfaces = d->acceptableSurfaces;
 			if (!d->thePathfinder->checkForMovement(d->obj, info)) {
 				return 1; //abort.
 			}
@@ -6294,10 +6295,13 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			canPathThroughUnits = obj->getAIUpdateInterface()->canPathThroughUnits();
 		}
 		Bool isCrusher = obj ? obj->getCrusherLevel() > 0 : false;
-		if (attackDistance==NO_ATTACK && !m_isTunneling && !locomotorSet.isDownhillOnly() && goalCell) {
+		const LocomotorSurfaceTypeMask validSurfaces = validSurfaces;
+		const Bool isDownhillOnly = isDownhillOnly;
+		if (attackDistance==NO_ATTACK && !m_isTunneling && !isDownhillOnly && goalCell) {
 			ExamineCellsStruct info;
 			info.thePathfinder = this;
-			info.theLoco = &locomotorSet;
+			info.acceptableSurfaces = validSurfaces;
+			info.isCrusher = isCrusher;
 			info.centerInCell = centerInCell;
 			info.radius = radius;
 			info.obj = obj;
@@ -6363,7 +6367,7 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			}
 
 			// do the gravity check here
-			if ( locomotorSet.isDownhillOnly() )
+			if ( isDownhillOnly )
 			{
 				Coord3D fromPos;
 				fromPos.x = parentCell->getXIndex() * PATHFIND_CELL_SIZE_F ;
@@ -6379,7 +6383,7 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 					continue;
 			}
 
-			Bool movementValid = validMovementPosition(isCrusher, locomotorSet.getValidSurfaces(), newCell, parentCell);
+			Bool movementValid = validMovementPosition(isCrusher, validSurfaces, newCell, parentCell);
 			Bool dozerHack = false;
 			if (!movementValid && obj->isKindOf(KINDOF_DOZER) && newCell->getType() == PathfindCell::CELL_OBSTACLE) {
 				Object* obstacle = TheGameLogic->findObjectByID(newCell->getObstacleID());
@@ -6402,7 +6406,7 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			info.centerInCell = centerInCell;
 			info.radius = radius;
 			info.considerTransient = false;
-			info.acceptableSurfaces = locomotorSet.getValidSurfaces();
+			info.acceptableSurfaces = validSurfaces;
 			Int dx = newCellCoord.x-startCellNdx.x;
 			Int dy = newCellCoord.y-startCellNdx.y;
 			if (dx<0) dx = -dx;
@@ -6494,7 +6498,7 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			}
 
 			if (m_isTunneling) {
-				if (!validMovementPosition( isCrusher, locomotorSet.getValidSurfaces(), newCell, parentCell )) {
+				if (!validMovementPosition( isCrusher, validSurfaces, newCell, parentCell )) {
 					newCostSoFar += 10*COST_ORTHOGONAL;
 				}
 			}
