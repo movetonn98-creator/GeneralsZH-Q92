@@ -46,6 +46,42 @@ if(SAGE_USE_SDL3)
     set(SDL_QSPI OFF CACHE BOOL "Disable QSPI (unused)" FORCE)
     
     FetchContent_MakeAvailable(SDL3)
+
+    # GeneralsX @bugfix Android port 02/12/2026 SDL 3.4.2's Android Vulkan
+    # backend read SDL_WindowData::native_window without the Activity mutex,
+    # racing surfaceDestroyed() and allowing DXVK to pass a released pointer
+    # into vkCreateAndroidSurfaceKHR. Apply the narrow lifecycle fix to the
+    # fetched SDL source before compilation; fail closed if the pinned source
+    # no longer matches instead of silently shipping the unsafe backend.
+    if(ANDROID)
+        set(SDL3_ANDROID_VULKAN_PATCH "${CMAKE_SOURCE_DIR}/Patches/sdl3-android-vulkan-surface-lifecycle.patch")
+        execute_process(
+            COMMAND git apply --reverse --check "${SDL3_ANDROID_VULKAN_PATCH}"
+            WORKING_DIRECTORY "${SDL3_SOURCE_DIR}"
+            RESULT_VARIABLE SDL3_ANDROID_PATCH_ALREADY_APPLIED
+            ERROR_QUIET)
+        if(NOT SDL3_ANDROID_PATCH_ALREADY_APPLIED EQUAL 0)
+            execute_process(
+                COMMAND git apply --check "${SDL3_ANDROID_VULKAN_PATCH}"
+                WORKING_DIRECTORY "${SDL3_SOURCE_DIR}"
+                RESULT_VARIABLE SDL3_ANDROID_PATCH_CHECK
+                ERROR_VARIABLE SDL3_ANDROID_PATCH_ERROR)
+            if(NOT SDL3_ANDROID_PATCH_CHECK EQUAL 0)
+                message(FATAL_ERROR "SDL3 Android Vulkan lifecycle patch does not apply to SDL ${SDL3_VERSION}: ${SDL3_ANDROID_PATCH_ERROR}")
+            endif()
+            execute_process(
+                COMMAND git apply "${SDL3_ANDROID_VULKAN_PATCH}"
+                WORKING_DIRECTORY "${SDL3_SOURCE_DIR}"
+                RESULT_VARIABLE SDL3_ANDROID_PATCH_RESULT
+                ERROR_VARIABLE SDL3_ANDROID_PATCH_ERROR)
+            if(NOT SDL3_ANDROID_PATCH_RESULT EQUAL 0)
+                message(FATAL_ERROR "Failed to apply SDL3 Android Vulkan lifecycle patch: ${SDL3_ANDROID_PATCH_ERROR}")
+            endif()
+            message(STATUS "SDL3 Android: applied Vulkan surface lifecycle patch")
+        else()
+            message(STATUS "SDL3 Android: Vulkan surface lifecycle patch already applied")
+        endif()
+    endif()
     
     # GeneralsX @bugfix BenderAI 22/02/2026 (updated 24/02/2026 for macOS)
     # Before SDL3_image build: force PNG discovery to platform-specific libpng
