@@ -30,6 +30,9 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include <chrono>
+#include "GXTrace.h"
+
 #include "Common/ActionManager.h"
 #include "Common/Team.h"
 #include "Common/StateMachine.h"
@@ -61,6 +64,70 @@ class DozerPrimaryStateMachine;
 class DozerActionStateMachine;
 
 static const Real MIN_ACTION_TOLERANCE = 70.0f;
+
+ // GeneralsX @performance Android port: Zero Hour construction timing.
+ // One sample is one active dozer build tick. Timing is opt-in via GX_PERF.
+ class GXDozerBuildPerfScope
+ {
+ public:
+ 	GXDozerBuildPerfScope()
+ 		: m_enabled(GXTrace::isPerfEnabled())
+ 	{
+ 		if (m_enabled)
+ 			m_start = std::chrono::steady_clock::now();
+ 	}
+
+ 	bool enabled() const { return m_enabled; }
+
+ 	void addCalcTime(double elapsedUs)
+ 	{
+ 		if (m_enabled)
+ 			m_calcTimeUs += elapsedUs;
+ 	}
+
+ 	~GXDozerBuildPerfScope()
+ 	{
+ 		if (!m_enabled)
+ 			return;
+
+ 		const auto now = std::chrono::steady_clock::now();
+ 		const double elapsedUs = std::chrono::duration<double, std::micro>(now - m_start).count();
+ 		static auto windowStart = now;
+ 		static double totalUs = 0.0;
+ 		static double maxUs = 0.0;
+ 		static double calcTotalUs = 0.0;
+ 		static double calcMaxUs = 0.0;
+ 		static unsigned long long samples = 0;
+
+ 		totalUs += elapsedUs;
+ 		calcTotalUs += m_calcTimeUs;
+ 		if (elapsedUs > maxUs)
+ 			maxUs = elapsedUs;
+ 		if (m_calcTimeUs > calcMaxUs)
+ 			calcMaxUs = m_calcTimeUs;
+ 		++samples;
+
+ 		const double windowUs = std::chrono::duration<double, std::micro>(now - windowStart).count();
+ 		if (windowUs >= 1000000.0 && samples > 0)
+ 		{
+ 			GX_PERF_TRACE("[GX-PERF-DOZER-BUILD] ticks=%llu avg=%.3fms max=%.3fms calcAvg=%.3fms calcMax=%.3fms total=%.3fms window=%.2fs\n",
+ 				samples, totalUs / samples / 1000.0, maxUs / 1000.0,
+ 				calcTotalUs / samples / 1000.0, calcMaxUs / 1000.0,
+ 				totalUs / 1000.0, windowUs / 1000000.0);
+ 			windowStart = now;
+ 			totalUs = 0.0;
+ 			maxUs = 0.0;
+ 			calcTotalUs = 0.0;
+ 			calcMaxUs = 0.0;
+ 			samples = 0;
+ 		}
+ 	}
+
+ private:
+ 	bool m_enabled;
+ 	double m_calcTimeUs = 0.0;
+ 	std::chrono::steady_clock::time_point m_start;
+ };
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -523,13 +590,26 @@ StateReturnType DozerActionDoActionState::update()
 			// only do the build if we've moved into the dock position
 			if( dozerAI->getBuildSubTask() == DOZER_DO_BUILD_AT_DOCK )
 			{
+				GXDozerBuildPerfScope gxDozerBuildPerf;
 
 				// the builder is now actively constructing something
 				dozer->setModelConditionState( MODELCONDITION_ACTIVELY_CONSTRUCTING );
 
 
 				// increase the construction percent of the goal object
-				Int framesToBuild = goalObject->getTemplate()->calcTimeToBuild( dozer->getControllingPlayer() );
+				Int framesToBuild;
+				if (gxDozerBuildPerf.enabled())
+				{
+					const auto calcStart = std::chrono::steady_clock::now();
+					framesToBuild = goalObject->getTemplate()->calcTimeToBuild( dozer->getControllingPlayer() );
+					const double calcUs = std::chrono::duration<double, std::micro>(
+						std::chrono::steady_clock::now() - calcStart).count();
+					gxDozerBuildPerf.addCalcTime(calcUs);
+				}
+				else
+				{
+					framesToBuild = goalObject->getTemplate()->calcTimeToBuild( dozer->getControllingPlayer() );
+				}
 				Real percentProgressThisFrame = 100.0f / framesToBuild;
 				goalObject->setConstructionPercent( goalObject->getConstructionPercent() +
 																						percentProgressThisFrame );

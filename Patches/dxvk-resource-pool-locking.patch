@@ -1,0 +1,42 @@
+# DXVK Android resource-allocation-pool synchronization patch
+#
+# Applied to the pinned fbraz3/dxvk 46a3bc01 source after the existing
+# Android and refcount patches. DxvkResourceAllocationPool's intrusive
+# free-list is protected by DxvkMemoryAllocator::m_mutex on normal
+# allocate/free paths, but imported resources and sparse page-table
+# allocations bypassed that lock. Keep every shared-pool create operation
+# under the same allocator mutex.
+#
+diff --git a/src/dxvk/dxvk_memory.cpp b/src/dxvk/dxvk_memory.cpp
+--- a/src/dxvk/dxvk_memory.cpp
++++ b/src/dxvk/dxvk_memory.cpp
+@@ -860,6 +860,7 @@
+         logMemoryStats();
+       }
+     } else {
++      std::lock_guard<dxvk::mutex> lock(m_mutex);
+       allocation = createAllocation(
+         new DxvkSparsePageTable(m_device, createInfo, buffer),
+         allocationInfo);
+@@ -1005,4 +1006,5 @@
+       } else {
+         // Just need a page table, but no memory
++        std::lock_guard<dxvk::mutex> lock(m_mutex);
+         allocation = createAllocation(pageTable.release(), allocationInfo);
+       }
+@@ -1084,6 +1086,7 @@
+   Rc<DxvkResourceAllocation> DxvkMemoryAllocator::importBufferResource(
+     const VkBufferCreateInfo&         createInfo,
+     const DxvkAllocationInfo&         allocationInfo,
+     const DxvkBufferImportInfo&       importInfo) {
++    std::lock_guard<dxvk::mutex> lock(m_mutex);
+     Rc<DxvkResourceAllocation> allocation = m_allocationPool.create(this, nullptr);
+     allocation->m_flags.set(DxvkAllocationFlag::Imported);
+@@ -1100,6 +1103,7 @@
+   Rc<DxvkResourceAllocation> DxvkMemoryAllocator::importImageResource(
+     const VkImageCreateInfo&          createInfo,
+     const DxvkAllocationInfo&         allocationInfo,
+           VkImage                     imageHandle) {
++    std::lock_guard<dxvk::mutex> lock(m_mutex);
+     Rc<DxvkResourceAllocation> allocation = m_allocationPool.create(this, nullptr);
+     allocation->m_flags.set(DxvkAllocationFlag::Imported);
