@@ -15,7 +15,7 @@
 diff --git a/src/video/android/SDL_androidvulkan.c b/src/video/android/SDL_androidvulkan.c
 --- a/src/video/android/SDL_androidvulkan.c
 +++ b/src/video/android/SDL_androidvulkan.c
-@@ -32,4 +32,5 @@
+@@ -32,6 +32,7 @@
  
  #include "SDL_androidvideo.h"
  #include "SDL_androidwindow.h"
@@ -23,7 +23,7 @@ diff --git a/src/video/android/SDL_androidvulkan.c b/src/video/android/SDL_andro
  
  #include "SDL_androidvulkan.h"
  
-@@ -130,26 +131,52 @@ bool Android_Vulkan_CreateSurface(SDL_VideoDevice *_this,
+@@ -127,29 +128,55 @@ bool Android_Vulkan_CreateSurface(SDL_VideoDevice *_this,
                                   const struct VkAllocationCallbacks *allocator,
                                   VkSurfaceKHR *surface)
  {
@@ -107,3 +107,4 @@ diff --git a/src/core/android/SDL_android.c b/src/core/android/SDL_android.c
  
          // GL Context handling is done in the event loop because this function is run from the Java thread
      }
+ 
