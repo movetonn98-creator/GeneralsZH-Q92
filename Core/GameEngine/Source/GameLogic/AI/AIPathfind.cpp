@@ -27,6 +27,9 @@
 // Author: Michael S. Booth, October 2001
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include <chrono>
+#include "GXTrace.h"
+
 #include "GameLogic/AIPathfind.h"
 
 #include "Common/PerfTimer.h"
@@ -6059,7 +6062,18 @@ void Pathfinder::processPathfindQueue()
 #endif
 
 	if (m_zoneManager.needToCalculateZones()) {
+		const bool gxPerfEnabled = GXTrace::isPerfEnabled();
+		const auto gxZoneStart = gxPerfEnabled ? std::chrono::steady_clock::now() :
+			std::chrono::steady_clock::time_point();
 		m_zoneManager.calculateZones(m_map, m_layers, m_extent);
+		if (gxPerfEnabled) {
+			const double gxZoneMs = std::chrono::duration<double, std::milli>(
+				std::chrono::steady_clock::now() - gxZoneStart).count();
+			const Int gxCellsX = m_extent.hi.x - m_extent.lo.x + 1;
+			const Int gxCellsY = m_extent.hi.y - m_extent.lo.y + 1;
+			GX_PERF_TRACE("[GX-PERF-PATHFIND-ZONES] frame=%u ms=%.3f cells=%d (%dx%d)\n",
+				TheGameLogic->getFrame(), gxZoneMs, gxCellsX * gxCellsY, gxCellsX, gxCellsY);
+		}
 		return;
 	}
 
@@ -6077,6 +6091,9 @@ void Pathfinder::processPathfindQueue()
 
 	m_cumulativeCellsAllocated = 0;	// Number of pathfind cells examined.
 	Int pathsFound = 0;
+	const bool gxQueuePerfEnabled = GXTrace::isPerfEnabled();
+	const auto gxQueueStart = gxQueuePerfEnabled ? std::chrono::steady_clock::now() :
+		std::chrono::steady_clock::time_point();
 	while (m_cumulativeCellsAllocated < PATHFIND_CELLS_PER_FRAME &&
 		m_queuePRTail!=m_queuePRHead) {
 		Object *obj = TheGameLogic->findObjectByID(m_queuedPathfindRequests[m_queuePRHead]);
@@ -6091,6 +6108,15 @@ void Pathfinder::processPathfindQueue()
 		m_queuePRHead = m_queuePRHead+1;
 		if (m_queuePRHead >= PATHFIND_QUEUE_LEN) {
 			m_queuePRHead = 0;
+		}
+	}
+	if (gxQueuePerfEnabled) {
+		const double gxQueueMs = std::chrono::duration<double, std::milli>(
+			std::chrono::steady_clock::now() - gxQueueStart).count();
+		if (gxQueueMs >= 2.0) {
+			const Int gxQueueDepth = (m_queuePRTail - m_queuePRHead + PATHFIND_QUEUE_LEN) % PATHFIND_QUEUE_LEN;
+			GX_PERF_TRACE("[GX-PERF-PATHFIND-QUEUE] frame=%u ms=%.3f paths=%d cells=%d queue=%d\n",
+				TheGameLogic->getFrame(), gxQueueMs, pathsFound, m_cumulativeCellsAllocated, gxQueueDepth);
 		}
 	}
 	if (pathsFound > 0) {

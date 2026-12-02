@@ -29,6 +29,9 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include <chrono>
+#include "GXTrace.h"
+
 #ifndef _WIN32
 #include <fenv.h>
 #if defined(__SSE__) || defined(__x86_64__)
@@ -3191,6 +3194,34 @@ DECLARE_PERF_TIMER(GameLogic_update)
 DECLARE_PERF_TIMER(GameLogic_update_normal)
 DECLARE_PERF_TIMER(GameLogic_update_sleepy)
 
+// Opt-in phase profiler for isolating long GameLogic frames.
+class GXLogicPhasePerfScope
+{
+public:
+	GXLogicPhasePerfScope(const char *phase, UnsignedInt frame, bool enabled)
+		: m_phase(phase), m_frame(frame), m_enabled(enabled)
+	{
+		if (m_enabled)
+			m_start = std::chrono::steady_clock::now();
+	}
+
+	~GXLogicPhasePerfScope()
+	{
+		if (!m_enabled)
+			return;
+		const double elapsedMs = std::chrono::duration<double, std::milli>(
+			std::chrono::steady_clock::now() - m_start).count();
+		if (elapsedMs >= 2.0)
+			GX_PERF_TRACE("[GX-PERF-LOGIC-PHASE] frame=%u phase=%s ms=%.3f\n", m_frame, m_phase, elapsedMs);
+	}
+
+private:
+	const char *m_phase;
+	UnsignedInt m_frame;
+	bool m_enabled;
+	std::chrono::steady_clock::time_point m_start;
+};
+
 #ifdef DUMP_PERF_STATS
 extern __int64 Total_Get_Texture_Time;
 extern __int64 Total_Get_HAnim_Time;
@@ -3213,6 +3244,7 @@ void GameLogic::update()
 #endif
 
 	LatchRestore<Bool> inUpdateLatch(m_isInUpdate, TRUE);
+	const bool gxPerfEnabled = GXTrace::isPerfEnabled();
 #ifdef DO_UNIT_TIMINGS
 	unitTimings();
 #endif
@@ -3352,6 +3384,7 @@ void GameLogic::update()
 #endif
 
 	{
+		GXLogicPhasePerfScope gxSleepyPhase("sleepy", now, gxPerfEnabled);
 		while (!m_sleepyUpdates.empty())
 		{
 			UpdateModulePtr u = peekSleepyUpdate();
@@ -3387,7 +3420,23 @@ void GameLogic::update()
 				//DEBUG_LOG(("calling update %08lx (%d %d)...",update,update->friend_getNextCallFrame(),update->friend_getNextCallPhase()));
 				m_curUpdateModule = u;
 
+				const auto gxModuleStart = gxPerfEnabled ? std::chrono::steady_clock::now() :
+					std::chrono::steady_clock::time_point();
 				sleepLen = u->update();
+				if (gxPerfEnabled)
+				{
+					const double gxModuleMs = std::chrono::duration<double, std::milli>(
+						std::chrono::steady_clock::now() - gxModuleStart).count();
+					if (gxModuleMs >= 5.0)
+					{
+						const Object *moduleObject = u->friend_getObject();
+						const char *templateName = moduleObject && moduleObject->getTemplate()
+							? moduleObject->getTemplate()->getName().str() : "<none>";
+						const UnsignedInt objectId = moduleObject ? moduleObject->getID() : 0;
+						GX_PERF_TRACE("[GX-PERF-LOGIC-MODULE] frame=%u ms=%.3f moduleKey=%u object=%u template=%s\n",
+							now, gxModuleMs, static_cast<UnsignedInt>(u->getModuleNameKey()), objectId, templateName);
+					}
+				}
 				DEBUG_ASSERTCRASH(sleepLen > 0, ("you may not return 0 from update"));
 				if (sleepLen < 1)
 					sleepLen = UPDATE_SLEEP_NONE;
@@ -3406,16 +3455,19 @@ void GameLogic::update()
 
 	// update the Artificial Intelligence system
 	{
+		GXLogicPhasePerfScope gxPhase("ai", now, gxPerfEnabled);
 		TheAI->UPDATE();
 	}
 
 	// production updates
 	{
+		GXLogicPhasePerfScope gxPhase("build-assistant", now, gxPerfEnabled);
 		TheBuildAssistant->UPDATE();
 	}
 
 	// update partition info
 	{
+		GXLogicPhasePerfScope gxPhase("partition", now, gxPerfEnabled);
 		ThePartitionManager->UPDATE();
 	}
 
@@ -3424,16 +3476,23 @@ void GameLogic::update()
 	//
 
 	// destroy all pending objects
-	processDestroyList();
+	{
+		GXLogicPhasePerfScope gxPhase("destroy", now, gxPerfEnabled);
+		processDestroyList();
+	}
 
 	// reset the command list, destroying all messages
 	TheCommandList->reset();
 
-	TheWeaponStore->UPDATE();
-	TheLocomotorStore->UPDATE();
-	TheVictoryConditions->UPDATE();
+	{
+		GXLogicPhasePerfScope gxPhase("post-updates", now, gxPerfEnabled);
+		TheWeaponStore->UPDATE();
+		TheLocomotorStore->UPDATE();
+		TheVictoryConditions->UPDATE();
+	}
 
 	{
+		GXLogicPhasePerfScope gxPhase("disabled-status", now, gxPerfEnabled);
 		//Handle disabled statii (and re-enable objects once frame matches)
 		for( Object *obj = m_objList; obj; obj = obj->getNextObject() )
 		{
