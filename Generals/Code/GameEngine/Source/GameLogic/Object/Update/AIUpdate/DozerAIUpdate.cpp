@@ -97,7 +97,7 @@ static const Real MIN_ACTION_TOLERANCE = 70.0f;
  		const double windowUs = std::chrono::duration<double, std::micro>(now - windowStart).count();
  		if (windowUs >= 1000000.0 && samples > 0)
  		{
- 			GX_PERF_TRACE("[GX-PERF-DOZER-BUILD] samples=%llu avg=%.3fms max=%.3fms total=%.3fms window=%.2fs\\n",
+ 			GX_PERF_TRACE("[GX-PERF-DOZER-BUILD] samples=%llu avg=%.3fms max=%.3fms total=%.3fms window=%.2fs\n",
  				samples, totalUs / samples / 1000.0, maxUs / 1000.0,
  				totalUs / 1000.0, windowUs / 1000000.0);
  			windowStart = now;

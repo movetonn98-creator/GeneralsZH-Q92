@@ -1031,6 +1031,14 @@ int main(int argc, char* argv[])
 				SDL_Quit();
 				return 1;
 			}
+			// Turnip reads TU_DEBUG during ICD initialization. Set it before the
+			// namespace shim loads libvulkad.so; this is a controlled noconform test.
+			setenv("TU_DEBUG", "noconform", 1);
+			unsetenv("TU_DEBUG_FILE");
+			unsetenv("FD_MESA_DEBUG");
+			unsetenv("MESA_DEBUG");
+			unsetenv("IR3_SHADER_DEBUG");
+
 			// Load the NetherSX2-derived namespace shim. Its constructor creates a
 			// private linker namespace, loads a separate Android Vulkan loader, redirects
 			// the HAL request to bundled Turnip, and verifies physical-device + Android WSI.
