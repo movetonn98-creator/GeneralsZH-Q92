@@ -36,6 +36,7 @@ JAVA_SDL="${ANDROID_DIR}/app/src/main/java-sdl"
 ASSETS="${ANDROID_DIR}/app/src/main/assets/gamedata"
 DEFAULT_DRIVER_ASSETS="${ANDROID_DIR}/app/src/main/assets/default_driver"
 STAGING="${GX_ANDROID_STAGING:-${HOME}/GeneralsX/android-staging}"
+EXPECTED_TURNIP_VERSION="v26.0.0-rc08"
 
 if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
     echo "ERROR: ANDROID_NDK_HOME must be set (for NDK tools and libc++_shared.so)."
@@ -60,12 +61,12 @@ fi
 # No synthetic HAL wrapper or ICD GIPA shim is built.
 if [[ ! -f "${STAGING}/default_driver/meta.json" \
       || ! -f "${STAGING}/default_driver/turnip-version.txt" \
-      || "$(cat "${STAGING}/default_driver/turnip-version.txt" 2>/dev/null || true)" != "v25.2.0-rc.06" ]]; then
-    echo "==> Pinned Mesa Turnip v25.2.0-rc.06 missing/outdated; fetching it"
+      || "$(cat "${STAGING}/default_driver/turnip-version.txt" 2>/dev/null || true)" != "${EXPECTED_TURNIP_VERSION}" ]]; then
+    echo "==> Pinned Mesa Turnip ${EXPECTED_TURNIP_VERSION} missing/outdated; fetching it"
     GX_DEFAULT_DRIVER="${STAGING}/default_driver" bash "${PROJECT_ROOT}/scripts/build/android/fetch-turnip.sh"
 fi
-grep -Fxq "v25.2.0-rc.06" "${STAGING}/default_driver/turnip-version.txt" || {
-    echo "ERROR: APK packaging requires the pinned Mesa Turnip v25.2.0-rc.06 package"
+grep -Fxq "${EXPECTED_TURNIP_VERSION}" "${STAGING}/default_driver/turnip-version.txt" || {
+    echo "ERROR: APK packaging requires the pinned Mesa Turnip ${EXPECTED_TURNIP_VERSION} package"
     exit 1
 }
 test -s "${STAGING}/default_driver/meta.json" || {
