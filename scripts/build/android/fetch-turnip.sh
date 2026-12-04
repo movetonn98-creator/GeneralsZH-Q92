@@ -12,6 +12,7 @@
 set -euo pipefail
 
 TURNIP_VERSION="v25.2.0-rc.06"
+# LG Q92 / Adreno 620 test: use the Auto bundle, not the Gmem variant.
 TURNIP_URL="https://github.com/K11MCH1/AdrenoToolsDrivers/releases/download/${TURNIP_VERSION}/Turnip_v25.2.0_R6_Auto.zip"
 DEST="${GX_DEFAULT_DRIVER:-${HOME}/GeneralsX/android-staging/default_driver}"
 TMP="$(mktemp -d)"
