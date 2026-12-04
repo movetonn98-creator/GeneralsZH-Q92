@@ -23,6 +23,7 @@ on:
     paths:
       - 'Patches/sdl3-android-vulkan-surface-lifecycle.patch'
       - 'Patches/dxvk-android-suboptimal-present-transform.patch'
+      - 'GeneralsMD/Code/Libraries/Source/WWVegas/WW3D2/shader.cpp'
       - 'cmake/sdl3.cmake'
       - 'cmake/dx8.cmake'
       - '.github/workflows/build-android.yml'
