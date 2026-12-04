@@ -38,7 +38,7 @@ diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
 -    if (status != VK_SUCCESS) {
 +    if (status != VK_SUCCESS && status != VK_SUBOPTIMAL_KHR) {
        Logger::info(str::format("Presenter: Got ", status, ", recreating swapchain"));
-@@ -583,6 +583,9 @@
+@@ -583,7 +583,10 @@
      if (status) {
        Logger::err(str::format("Presenter: Failed to get surface capabilities: ", status));
        return status;
@@ -49,12 +49,12 @@ diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
 +
      // Select image extent based on current surface capabilities, and return
      // immediately if we cannot create an actual swap chain.
-@@ -697,7 +700,7 @@
+@@ -697,3 +700,3 @@
      swapInfo.imageSharingMode       = VK_SHARING_MODE_EXCLUSIVE;
 -    swapInfo.preTransform           = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
 +    swapInfo.preTransform           = surfaceTransform;
      swapInfo.compositeAlpha         = pickCompositeAlpha(caps.surfaceCapabilities.supportedCompositeAlpha);
-@@ -715,6 +718,8 @@
+@@ -715,2 +718,4 @@
        "\n  Buffer size:  ", swapInfo.imageExtent.width, "x", swapInfo.imageExtent.height,
 +      "\n  Surface transform: ", surfaceTransform, " (supported: ", supportedTransforms, ")",
 +      "\n  Pre-transform: ", swapInfo.preTransform,
