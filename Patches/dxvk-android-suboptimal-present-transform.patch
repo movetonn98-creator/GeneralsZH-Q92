@@ -1,11 +1,14 @@
-# Android DXVK swapchain transform and SUBOPTIMAL handling
+# Android DXVK swapchain handling without unimplemented app-side pre-rotation
 #
-# Android surfaces can report a non-identity currentTransform. Hard-coding
-# IDENTITY can leave the swapchain permanently suboptimal, and the generic
-# presenter path then destroys/recreates it on every frame. Use the transform
-# reported by the surface and treat VK_SUBOPTIMAL_KHR as a usable image; real
-# resize/out-of-date events still invalidate the swapchain through the normal
-# SDL WSI path, while VK_ERROR_OUT_OF_DATE_KHR continues to recreate it.
+# Android surfaces can report a non-identity currentTransform. Treat
+# VK_SUBOPTIMAL_KHR as a usable image so the presenter does not destroy and
+# recreate the swapchain every frame. Prefer IDENTITY when the surface
+# supports it: DXVK does not rotate its scene/viewport for Android
+# pre-rotation, and setting preTransform=currentTransform would rotate the
+# presented image while SDL input coordinates remain in window orientation.
+# With IDENTITY, Android's presentation engine performs the required
+# transform. Fall back to currentTransform only on surfaces that do not
+# support IDENTITY. Real resize/out-of-date events still recreate normally.
 #
 diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
 --- a/src/dxvk/dxvk_presenter.cpp
@@ -24,8 +27,8 @@ diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
 +    if ((m_acquireStatus != VK_SUCCESS && m_acquireStatus != VK_SUBOPTIMAL_KHR) || !m_swapchain) {
        VkResult vr = recreateSwapChain();
 @@ -198,5 +198,5 @@
-     // On a successful present, try to acquire next image already, in
-     // order to hide potential delays from the application thread.
+     // On a successful present, try to acquire next image already,
+     // in order to hide potential delays from the application thread.
 -    if (status == VK_SUCCESS) {
 +    if (status == VK_SUCCESS || status == VK_SUBOPTIMAL_KHR) {
        PresenterSync& nextSync = m_semaphores.at(m_frameIndex);
@@ -38,7 +41,7 @@ diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
 -    if (status != VK_SUCCESS) {
 +    if (status != VK_SUCCESS && status != VK_SUBOPTIMAL_KHR) {
        Logger::info(str::format("Presenter: Got ", status, ", recreating swapchain"));
-@@ -583,7 +583,10 @@
+@@ -583,7 +583,12 @@
      if (status) {
        Logger::err(str::format("Presenter: Failed to get surface capabilities: ", status));
        return status;
@@ -46,15 +49,18 @@ diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
  
 +    const VkSurfaceTransformFlagBitsKHR surfaceTransform = caps.surfaceCapabilities.currentTransform;
 +    const VkSurfaceTransformFlagsKHR supportedTransforms = caps.surfaceCapabilities.supportedTransforms;
++    const VkSurfaceTransformFlagBitsKHR identityTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
++    const VkSurfaceTransformFlagBitsKHR preTransform =
++      (supportedTransforms & identityTransform) ? identityTransform : surfaceTransform;
 +
      // Select image extent based on current surface capabilities, and return
      // immediately if we cannot create an actual swap chain.
-@@ -697,3 +700,3 @@
+@@ -697,3 +702,3 @@
      swapInfo.imageSharingMode       = VK_SHARING_MODE_EXCLUSIVE;
 -    swapInfo.preTransform           = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
-+    swapInfo.preTransform           = surfaceTransform;
++    swapInfo.preTransform           = preTransform;
      swapInfo.compositeAlpha         = pickCompositeAlpha(caps.surfaceCapabilities.supportedCompositeAlpha);
-@@ -715,2 +718,4 @@
+@@ -715,2 +720,4 @@
        "\n  Buffer size:  ", swapInfo.imageExtent.width, "x", swapInfo.imageExtent.height,
 +      "\n  Surface transform: ", surfaceTransform, " (supported: ", supportedTransforms, ")",
 +      "\n  Pre-transform: ", swapInfo.preTransform,
