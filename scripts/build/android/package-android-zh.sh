@@ -60,12 +60,12 @@ fi
 # No synthetic HAL wrapper or ICD GIPA shim is built.
 if [[ ! -f "${STAGING}/default_driver/meta.json" \
       || ! -f "${STAGING}/default_driver/turnip-version.txt" \
-      || "$(cat "${STAGING}/default_driver/turnip-version.txt" 2>/dev/null || true)" != "v25.3.0-rc.11" ]]; then
-    echo "==> Pinned Mesa Turnip v25.3.0-rc.11 missing/outdated; fetching it"
+      || "$(cat "${STAGING}/default_driver/turnip-version.txt" 2>/dev/null || true)" != "v25.2.0-rc.06" ]]; then
+    echo "==> Pinned Mesa Turnip v25.2.0-rc.06 missing/outdated; fetching it"
     GX_DEFAULT_DRIVER="${STAGING}/default_driver" bash "${PROJECT_ROOT}/scripts/build/android/fetch-turnip.sh"
 fi
-grep -Fxq "v25.3.0-rc.11" "${STAGING}/default_driver/turnip-version.txt" || {
-    echo "ERROR: APK packaging requires the pinned Mesa Turnip v25.3.0-rc.11 package"
+grep -Fxq "v25.2.0-rc.06" "${STAGING}/default_driver/turnip-version.txt" || {
+    echo "ERROR: APK packaging requires the pinned Mesa Turnip v25.2.0-rc.06 package"
     exit 1
 }
 test -s "${STAGING}/default_driver/meta.json" || {

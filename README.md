@@ -13,7 +13,7 @@ It is not an official release and is not affiliated with or endorsed by MYSOREZ,
 | SoC | Qualcomm Snapdragon 765G |
 | GPU | Qualcomm Adreno 620 |
 | Renderer | Vulkan through DXVK and Mesa Turnip |
-| Tested driver | Mesa Turnip **v25.3.0-rc.11** |
+| Tested driver | Mesa Turnip **v25.2.0-rc.06** |
 | Driver source | [K11MCH1/AdrenoToolsDrivers](https://github.com/K11MCH1/AdrenoToolsDrivers) |
 
 **Compatibility is verified only on the device listed above.** The APK bundles a Turnip driver intended for compatible Qualcomm Adreno GPUs. Mali, PowerVR, Samsung Xclipse and other non-Adreno GPUs are not supported by this bundled driver. Other Adreno devices have not been tested, so compatibility and performance on them are not guaranteed.
@@ -23,7 +23,7 @@ The APK contains the driver; a separate manual driver installation is not intend
 ## What this fork changes
 
 - Uses a Vulkan-only rendering path; the standard OpenGL ES renderer paths are not part of this build.
-- Bundles Mesa Turnip v25.3.0-rc.11 for compatible Adreno hardware.
+- Bundles Mesa Turnip v25.2.0-rc.06 for compatible Adreno hardware.
 - Adapts the Android driver-loading and initialization path. The integration work used the implementation approach in [NetherSX2](https://github.com/Trixarian/NetherSX2) as a technical reference when addressing the original driver initialization problem.
 - Includes targeted engine-side fixes and performance work. Changes to pathfinding are intended as implementation-level optimizations, not changes to the game's pathfinding rules.
 

@@ -2048,7 +2048,7 @@ public class SetupActivity extends Activity {
 
         // This APK exposes only Vulkan; the other renderer choices are intentionally absent.
         UiKit.helpText(content,
-            "This experimental build is locked to Vulkan via bundled Mesa Turnip v25.3.0-rc.11. OpenGL ES and ANGLE are unavailable.");
+            "This experimental build is locked to Vulkan via bundled Mesa Turnip v25.2.0-rc.06. OpenGL ES and ANGLE are unavailable.");
     }
 
     private void onPickRenderBackend(String choice) {
@@ -2086,7 +2086,7 @@ public class SetupActivity extends Activity {
     // Q92-only test profile: this marker identifies the pinned Turnip package
     // installed by this APK. Any custom driver left by an older install is
     // replaced so it cannot shadow the test driver.
-    private static final String Q92_TURNIP_TEST_VERSION = "q92-turnip-v25.3.0-r11-test1";
+    private static final String Q92_TURNIP_TEST_VERSION = "q92-turnip-v25.2.0-r6-test1";
     // Mandatory bundled Turnip driver (staged by scripts/build/android/fetch-turnip.sh).
     private static final String DEFAULT_DRIVER_ASSET_DIR = "default_driver";
     private static final int REQUEST_IMPORT_DRIVER = 1002;
@@ -2102,7 +2102,7 @@ public class SetupActivity extends Activity {
 
         customDriverStatusView = UiKit.supporting(content, customDriverStatusText());
         UiKit.helpText(content,
-            "Locked test profile: Mesa Turnip v25.3.0-rc.11 only. Qualcomm stock Vulkan fallback is disabled.");
+            "Locked test profile: Mesa Turnip v25.2.0-rc.06 only. Qualcomm stock Vulkan fallback is disabled.");
     }
 
     private String customDriverStatusText() {
@@ -2143,7 +2143,7 @@ public class SetupActivity extends Activity {
                 File versionFile = new File(destDir, "turnip-version.txt");
                 if (existingName != null && new File(destDir, existingName).isFile()
                         && versionFile.isFile()
-                        && "v25.3.0-rc.11".equals(readFirstLine(versionFile))) {
+                        && "v25.2.0-rc.06".equals(readFirstLine(versionFile))) {
                     return;
                 }
             }
@@ -2160,7 +2160,7 @@ public class SetupActivity extends Activity {
             File metaFile = new File(destDir, "meta.json");
             File versionFile = new File(destDir, "turnip-version.txt");
             if (!metaFile.isFile() || !versionFile.isFile()
-                    || !"v25.3.0-rc.11".equals(readFirstLine(versionFile))) {
+                    || !"v25.2.0-rc.06".equals(readFirstLine(versionFile))) {
                 throw new java.io.IOException("Bundled Turnip version marker/meta.json is invalid");
             }
 
@@ -2183,7 +2183,7 @@ public class SetupActivity extends Activity {
                 w.write(Q92_TURNIP_TEST_VERSION);
                 w.write("\n");
             }
-            android.util.Log.i("GeneralsZH", "Pinned Mesa Turnip v25.3.0-rc.11: " + libraryName);
+            android.util.Log.i("GeneralsZH", "Pinned Mesa Turnip v25.2.0-rc.06: " + libraryName);
         } catch (Exception e) {
             cfg.delete();
             autoMarker.delete();
@@ -2653,7 +2653,7 @@ public class SetupActivity extends Activity {
         // GeneralsX @tweak Android port 18/10/2026 See RENDER_BACKEND_CHOICES_NO_VULKAN. Turning it
         // off while Vulkan is selected moves the game back to OpenGL ES.
         UiKit.supporting(content,
-            "Renderer locked to Vulkan through Mesa Turnip v25.3.0-rc.11. OpenGL ES and ANGLE are disabled in this test build.");
+            "Renderer locked to Vulkan through Mesa Turnip v25.2.0-rc.06. OpenGL ES and ANGLE are disabled in this test build.");
         UiKit.divider(content);
 
         boolean first = true;

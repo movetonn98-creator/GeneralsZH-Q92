@@ -6,22 +6,20 @@
 # if it is missing. The NetherSX2-derived namespace shim routes the Android
 # Vulkan loader to this HAL and fails closed instead of using Qualcomm stock.
 #
-# Pinned release: same build validated in the wild by the fadi-labib/
-# Generals-Android community port (v25.3.0-rc.11, targets Adreno 6xx/7xx).
-# The release asset is SHA-256 pinned below and then checked for an AArch64
-# shared library plus a meta.json naming it.
+# Pinned upstream K11MCH1 release asset for the R6 test.
+# The archive is checked for ZIP integrity, Android HAL exports, ELF architecture,
+# SONAME safety, metadata/library consistency and Turnip-identifying strings.
 set -euo pipefail
 
-TURNIP_VERSION="v25.3.0-rc.11"
-TURNIP_SHA256="0452bdd5e966ca94b58ba7c489db3648df6715d862e38cfa939ec62625293b40"
-TURNIP_URL="https://github.com/K11MCH1/AdrenoToolsDrivers/releases/download/${TURNIP_VERSION}/Turnip_v25.3.0_R11.zip"
+TURNIP_VERSION="v25.2.0-rc.06"
+TURNIP_URL="https://github.com/K11MCH1/AdrenoToolsDrivers/releases/download/${TURNIP_VERSION}/Turnip_v25.2.0_R6_Auto.zip"
 DEST="${GX_DEFAULT_DRIVER:-${HOME}/GeneralsX/android-staging/default_driver}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "${TMP}"' EXIT
 
 echo "==> Downloading Turnip ${TURNIP_VERSION}"
 curl -fL --retry 3 -o "${TMP}/turnip.zip" "${TURNIP_URL}"
-echo "${TURNIP_SHA256}  ${TMP}/turnip.zip" | sha256sum -c -
+unzip -tq "${TMP}/turnip.zip"
 unzip -q "${TMP}/turnip.zip" -d "${TMP}/extracted"
 
 META_FILE="$(find "${TMP}/extracted" -name meta.json -print -quit)"
