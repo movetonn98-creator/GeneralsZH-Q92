@@ -10,20 +10,20 @@
 diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
 --- a/src/dxvk/dxvk_presenter.cpp
 +++ b/src/dxvk/dxvk_presenter.cpp
-@@ -111,7 +111,7 @@
+@@ -111,3 +111,3 @@
      // This is a normal occurence, but may be useful for
      // debugging purposes in case WSI goes wrong somehow.
 -    if (m_acquireStatus != VK_SUCCESS && m_swapchain)
 +    if (m_acquireStatus != VK_SUCCESS && m_acquireStatus != VK_SUBOPTIMAL_KHR && m_swapchain)
        Logger::info(str::format("Presenter: Got ", m_acquireStatus, ", recreating swapchain"));
-@@ -115,7 +115,7 @@
+@@ -115,5 +115,5 @@
      // If the swap chain is out of date, recreate it and retry. It
      // is possible that we do not get a new swap chain here, e.g.
      // because the window is minimized.
 -    if (m_acquireStatus != VK_SUCCESS || !m_swapchain) {
 +    if ((m_acquireStatus != VK_SUCCESS && m_acquireStatus != VK_SUBOPTIMAL_KHR) || !m_swapchain) {
        VkResult vr = recreateSwapChain();
-@@ -198,7 +198,7 @@
+@@ -198,6 +198,6 @@
      // On a successful present, try to acquire next image already, in
      // order to hide potential delays from the application thread.
 -    if (status == VK_SUCCESS) {
