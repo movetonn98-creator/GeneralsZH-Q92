@@ -609,10 +609,10 @@ elseif(ANDROID)
   # increment / release-only-decrement-with-no-fence bug entirely. Same fix
   # as always: relaxed increment, release decrement, explicit acquire fence
   # before delete on the thread that observes the count reach zero.
-  # dxvk-android-suboptimal-present-transform.patch: Android's currentTransform
-  # must be used for swapchain creation. A hard-coded IDENTITY can produce a
-  # persistent VK_SUBOPTIMAL_KHR result; the presenter must keep usable
-  # suboptimal images instead of recreating the swapchain every frame.
+  # dxvk-android-suboptimal-present-transform.patch: Prefer IDENTITY when
+  # supported to avoid unimplemented app-side pre-rotation, falling back to
+  # currentTransform otherwise. Keep VK_SUBOPTIMAL_KHR images usable and retain
+  # speculative next-image pre-acquire to avoid per-frame acquire stalls.
   foreach(DXVK_PATCH_NAME dxvk-android.patch dxvk-ios.patch dxvk-android-turnip-loader.patch dxvk-vulkan11-adaptive.patch dxvk-resource-refcount-memory-order.patch dxvk-mali-clip-distance.patch dxvk-mali-g76-robustness2-optional.patch dxvk-android-missing-fallback-extensions.patch dxvk-mali-g76-legacy-barrier-fallback.patch dxvk-mali-g76-semaphore-fn-fallback.patch dxvk-mali-g76-4444-format.patch dxvk-mali-g76-copy-commands2.patch dxvk-mali-g76-legacy-copy-fallback.patch dxvk-mali-g76-legacy-render-pass.patch dxvk-mali-g76-composite-alpha.patch dxvk-mali-g76-vertex-buffer-stride-fallback.patch dxvk-mali-g76-extended-dynamic-state.patch dxvk-mali-g76-dynamic-state-fallback.patch dxvk-mali-g76-demote-to-helper-fallback.patch dxvk-mali-g76-null-descriptor-fallback.patch dxvk-mali-g76-swapchain-blitter-legacy-renderpass.patch dxvk-mali-g76-blitter-pipeline-legacy-renderpass.patch dxvk-mali-g76-blitter-null-descriptor-fallback.patch dxvk-mali-g76-format-properties3-fallback.patch dxvk-mali-g76-hud-image-legacy-renderpass.patch dxvk-mali-g76-hud-stderr-log.patch dxvk-composite-alpha-log.patch dxvk-android-force-opaque-alpha.patch dxvk-refcount-memory-order-audit.patch dxvk-gpu-event-second-class-refcount-memory-order.patch dxvk-resource-pool-locking.patch dxvk-android-suboptimal-present-transform.patch)
     execute_process(
       COMMAND git -C "${DXVK_LOCAL_FORK_DIR}" apply --reverse --check "${CMAKE_SOURCE_DIR}/Patches/${DXVK_PATCH_NAME}"
