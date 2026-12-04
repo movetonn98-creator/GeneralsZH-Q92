@@ -22,7 +22,9 @@ on:
       - claude/network-diagnostics
     paths:
       - 'Patches/sdl3-android-vulkan-surface-lifecycle.patch'
+      - 'Patches/dxvk-android-suboptimal-present-transform.patch'
       - 'cmake/sdl3.cmake'
+      - 'cmake/dx8.cmake'
       - '.github/workflows/build-android.yml'
   # GeneralsX @bugfix Android CI 01/08/2026 dropped the push: trigger that
   # used to fire a full CI build on every push to main/claude/** touching

@@ -1,0 +1,42 @@
+# Android DXVK swapchain transform and SUBOPTIMAL handling
+#
+# Android surfaces can report a non-identity currentTransform. Hard-coding
+# IDENTITY can leave the swapchain permanently suboptimal, and the generic
+# presenter path then destroys/recreates it on every frame. Use the transform
+# reported by the surface and treat VK_SUBOPTIMAL_KHR as a usable image; real
+# resize/out-of-date events still invalidate the swapchain through the normal
+# SDL WSI path, while VK_ERROR_OUT_OF_DATE_KHR continues to recreate it.
+#
+diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
+--- a/src/dxvk/dxvk_presenter.cpp
++++ b/src/dxvk/dxvk_presenter.cpp
+@@ -111,1 +111,1 @@
+-    if (m_acquireStatus != VK_SUCCESS && m_swapchain)
++    if (m_acquireStatus != VK_SUCCESS && m_acquireStatus != VK_SUBOPTIMAL_KHR && m_swapchain)
+@@ -115,1 +115,1 @@
+-    if (m_acquireStatus != VK_SUCCESS || !m_swapchain) {
++    if ((m_acquireStatus != VK_SUCCESS && m_acquireStatus != VK_SUBOPTIMAL_KHR) || !m_swapchain) {
+@@ -198,1 +201,1 @@
+-    if (status == VK_SUCCESS) {
++    if (status == VK_SUCCESS || status == VK_SUBOPTIMAL_KHR) {
+@@ -248,1 +251,1 @@
+-    if (status != VK_SUCCESS) {
++    if (status != VK_SUCCESS && status != VK_SUBOPTIMAL_KHR) {
+@@ -583,6 +583,9 @@
+     if (status) {
+       Logger::err(str::format("Presenter: Failed to get surface capabilities: ", status));
+       return status;
+     }
+ 
++    const VkSurfaceTransformFlagBitsKHR surfaceTransform = caps.surfaceCapabilities.currentTransform;
++    const VkSurfaceTransformFlagsKHR supportedTransforms = caps.surfaceCapabilities.supportedTransforms;
++
+     // Select image extent based on current surface capabilities, and return
+@@ -697,1 +700,1 @@
+-    swapInfo.preTransform           = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
++    swapInfo.preTransform           = surfaceTransform;
+@@ -715,2 +718,4 @@
+       "\n  Buffer size:  ", swapInfo.imageExtent.width, "x", swapInfo.imageExtent.height,
++      "\n  Surface transform: ", surfaceTransform, " (supported: ", supportedTransforms, ")",
++      "\n  Pre-transform: ", swapInfo.preTransform,
+       "\n  Image count:  ", swapInfo.minImageCount));
