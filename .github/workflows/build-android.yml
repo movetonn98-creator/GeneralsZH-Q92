@@ -1,4 +1,5 @@
 name: Build Android
+run-name: Turnip 26.0.0 R8 experiment — ${{ github.ref_name }}
 
 permissions:
   # GeneralsX @feature Android port 09/07/2026 contents:write is needed for the
@@ -16,12 +17,7 @@ permissions:
   actions: write
 
 on:
-  # One-off R6 test build. Keep this trigger isolated to the dedicated test branch.
-  push:
-    branches:
-      - q92-turnip-v25.2.0-r6-test
-    paths:
-      - '.github/workflows/build-android.yml'
+  # Manual dispatch only: the R8 branch must never start a build on push.
   # GeneralsX @bugfix Android CI 01/08/2026 dropped the push: trigger that
   # used to fire a full CI build on every push to main/claude/** touching
   # these paths. This session's actual dev loop builds and checksum-verifies
