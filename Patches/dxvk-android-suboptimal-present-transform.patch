@@ -10,18 +10,34 @@
 diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
 --- a/src/dxvk/dxvk_presenter.cpp
 +++ b/src/dxvk/dxvk_presenter.cpp
-@@ -111,1 +111,1 @@
+@@ -111,7 +111,7 @@
+     // This is a normal occurence, but may be useful for
+     // debugging purposes in case WSI goes wrong somehow.
 -    if (m_acquireStatus != VK_SUCCESS && m_swapchain)
 +    if (m_acquireStatus != VK_SUCCESS && m_acquireStatus != VK_SUBOPTIMAL_KHR && m_swapchain)
-@@ -115,1 +115,1 @@
+       Logger::info(str::format("Presenter: Got ", m_acquireStatus, ", recreating swapchain"));
+@@ -115,7 +115,7 @@
+     // If the swap chain is out of date, recreate it and retry. It
+     // is possible that we do not get a new swap chain here, e.g.
+     // because the window is minimized.
 -    if (m_acquireStatus != VK_SUCCESS || !m_swapchain) {
 +    if ((m_acquireStatus != VK_SUCCESS && m_acquireStatus != VK_SUBOPTIMAL_KHR) || !m_swapchain) {
-@@ -198,1 +201,1 @@
+       VkResult vr = recreateSwapChain();
+@@ -198,7 +198,7 @@
+     // On a successful present, try to acquire next image already, in
+     // order to hide potential delays from the application thread.
 -    if (status == VK_SUCCESS) {
 +    if (status == VK_SUCCESS || status == VK_SUBOPTIMAL_KHR) {
-@@ -248,1 +251,1 @@
+       PresenterSync& nextSync = m_semaphores.at(m_frameIndex);
+       waitForSwapchainFence(nextSync);
+@@ -248,7 +248,7 @@
+     // Recreate the swapchain on the next acquire, even if we get suboptimal.
+     // There is no guarantee that suboptimal state is returned by both functions.
+     std::lock_guard lock(m_surfaceMutex);
+ 
 -    if (status != VK_SUCCESS) {
 +    if (status != VK_SUCCESS && status != VK_SUBOPTIMAL_KHR) {
+       Logger::info(str::format("Presenter: Got ", status, ", recreating swapchain"));
 @@ -583,6 +583,9 @@
      if (status) {
        Logger::err(str::format("Presenter: Failed to get surface capabilities: ", status));
@@ -32,11 +48,14 @@ diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
 +    const VkSurfaceTransformFlagsKHR supportedTransforms = caps.surfaceCapabilities.supportedTransforms;
 +
      // Select image extent based on current surface capabilities, and return
-@@ -697,1 +700,1 @@
+     // immediately if we cannot create an actual swap chain.
+@@ -697,7 +700,7 @@
+     swapInfo.imageSharingMode       = VK_SHARING_MODE_EXCLUSIVE;
 -    swapInfo.preTransform           = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
 +    swapInfo.preTransform           = surfaceTransform;
-@@ -715,2 +718,4 @@
+     swapInfo.compositeAlpha         = pickCompositeAlpha(caps.surfaceCapabilities.supportedCompositeAlpha);
+@@ -715,6 +718,8 @@
        "\n  Buffer size:  ", swapInfo.imageExtent.width, "x", swapInfo.imageExtent.height,
 +      "\n  Surface transform: ", surfaceTransform, " (supported: ", supportedTransforms, ")",
 +      "\n  Pre-transform: ", swapInfo.preTransform,
-       "\n  Image count:  ", swapInfo.minImageCount));
+       "\n  Image count:  ", swapInfo.minImageCount,
