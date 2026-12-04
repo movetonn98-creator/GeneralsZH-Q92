@@ -35,6 +35,13 @@ diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
 -    if (status != VK_SUCCESS) {
 +    if (status != VK_SUCCESS && status != VK_SUBOPTIMAL_KHR) {
        Logger::info(str::format("Presenter: Got ", status, ", recreating swapchain"));
+@@ -233,5 +233,5 @@
+     // On a successful present, try to acquire next image already, in
+     // order to hide potential delays from the application thread.
+-    if (status == VK_SUCCESS) {
++    if (status == VK_SUCCESS || status == VK_SUBOPTIMAL_KHR) {
+       PresenterSync& nextSync = m_semaphores.at(m_frameIndex);
+       waitForSwapchainFence(nextSync);
 @@ -583,7 +583,13 @@
      if (status) {
        Logger::err(str::format("Presenter: Failed to get surface capabilities: ", status));
