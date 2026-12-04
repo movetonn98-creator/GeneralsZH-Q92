@@ -632,7 +632,7 @@ jobs:
           # Fetch once, then sort newest-first per branch. Avoid a Bash
           # associative array here: with set -u, an absent key can abort
           # the cleanup step on hosted runner Bash versions.
-          gh api "repos/\${{ github.repository }}/actions/artifacts" --paginate \
+          gh api "repos/${{ github.repository }}/actions/artifacts" --paginate \
             --jq '.artifacts[] | [(.workflow_run.head_branch // ""), .workflow_run.id, .id] | @tsv' \
             > "$ARTIFACT_ROWS"
 
@@ -641,10 +641,10 @@ jobs:
             > "$SUPERSEDED_ROWS"
 
           while IFS=$'\t' read -r branch run_id artifact_id latest_run_id; do
-            [ -z "\${branch}" ] && continue
-            if [ "\${run_id}" != "\${latest_run_id}" ]; then
-              echo "Deleting old artifact \${artifact_id} (branch \${branch}, run \${run_id}, latest for that branch is \${latest_run_id})"
-              gh api -X DELETE "repos/\${{ github.repository }}/actions/artifacts/\${artifact_id}" || true
+            [ -z "${branch}" ] && continue
+            if [ "${run_id}" != "${latest_run_id}" ]; then
+              echo "Deleting old artifact ${artifact_id} (branch ${branch}, run ${run_id}, latest for that branch is ${latest_run_id})"
+              gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${artifact_id}" || true
             fi
           done < "$SUPERSEDED_ROWS"
 
