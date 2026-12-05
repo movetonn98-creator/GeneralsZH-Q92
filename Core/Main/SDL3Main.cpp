@@ -573,7 +573,8 @@ int main(int argc, char* argv[])
 		// workers so it does not occupy every CPU core while the game is running.
 		// This is an isolated tuning experiment; compare sustained frame pacing before
 		// considering any change to the default profile.
-		setenv("DXVK_CONFIG", "dxvk.enableMemoryDefrag = False; dxvk.enableGraphicsPipelineLibrary = Auto; dxvk.numCompilerThreads = 4", 0);
+		// Keep the proven R8 safety/compiler settings and test one GPU-side variable: cap forced anisotropy at 8x.
+		setenv("DXVK_CONFIG", "dxvk.enableMemoryDefrag = False; dxvk.enableGraphicsPipelineLibrary = Auto; dxvk.numCompilerThreads = 4; d3d9.samplerAnisotropy = 8", 0);
 
 		const char *internalPath = SDL_GetAndroidInternalStoragePath();
 		const char *externalPath = SDL_GetAndroidExternalStoragePath();
