@@ -284,7 +284,7 @@ fi
 rm -rf "${ASSETS}/fonts"
 cp -R "${STAGING}/fonts" "${ASSETS}/fonts"
 
-# dxvk.conf — tuned translation-layer defaults (16x aniso, quiet logs).
+# dxvk.conf — Android defaults: 16x aniso, GPL Auto, four pipeline workers, quiet logs.
 if [[ -f "${STAGING}/dxvk.conf" ]]; then
     cp "${STAGING}/dxvk.conf" "${ASSETS}/dxvk.conf"
 else
@@ -301,6 +301,9 @@ d3d9.samplerAnisotropy = 16
 # also forces this via DXVK_CONFIG so existing installs with an older
 # dxvk.conf in their game folder are covered too.
 dxvk.enableMemoryDefrag = False
+# GPL is enabled automatically on supported drivers; limit background workers on Q92.
+dxvk.enableGraphicsPipelineLibrary = Auto
+dxvk.numCompilerThreads = 4
 EOF
 fi
 

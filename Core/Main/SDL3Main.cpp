@@ -568,7 +568,12 @@ int main(int argc, char* argv[])
 		// this reaches existing installs whose game folder already carries an
 		// older dxvk.conf. setenv(..., 0) keeps any user override in the
 		// actual environment intact.
-		setenv("DXVK_CONFIG", "dxvk.enableMemoryDefrag = False", 0);
+		// Keep Graphics Pipeline Library on its automatic supported-driver path. On the
+		// Q92's 8-core Snapdragon 765G, cap background pipeline compilation at four
+		// workers so it does not occupy every CPU core while the game is running.
+		// This is an isolated tuning experiment; compare sustained frame pacing before
+		// considering any change to the default profile.
+		setenv("DXVK_CONFIG", "dxvk.enableMemoryDefrag = False; dxvk.enableGraphicsPipelineLibrary = Auto; dxvk.numCompilerThreads = 4", 0);
 
 		const char *internalPath = SDL_GetAndroidInternalStoragePath();
 		const char *externalPath = SDL_GetAndroidExternalStoragePath();
