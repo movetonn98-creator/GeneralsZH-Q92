@@ -554,21 +554,8 @@ int main(int argc, char* argv[])
 		// are rare enough not to reproduce that problem.
 		setenv("DXVK_LOG_LEVEL", "error", 0);
 
-		// GeneralsX @bugfix Android port 08/07/2026 Disable DXVK's background
-		// memory defragmentation. Two real-device crash reports (screen
-		// rotation in the lobby; unit creation mid-game) symbolized to
-		// DxvkMemoryAllocator::createAllocation popping a corrupted
-		// allocation-pool free-list head (fault_addr 0x2000000001 = a live
-		// allocation's counters written over the recycled node's next
-		// pointer) — a use-after-free consistent with the relocation/defrag
-		// path moving allocations behind the app's back. Upstream DXVK itself
-		// disables defrag on Intel ANV for "unknown reasons" breakage
-		// (dxvk_memory.cpp, issue #4395); this Adreno driver appears to be
-		// another such case. DXVK_CONFIG is parsed on top of dxvk.conf, so
-		// this reaches existing installs whose game folder already carries an
-		// older dxvk.conf. setenv(..., 0) keeps any user override in the
-		// actual environment intact.
-		setenv("DXVK_CONFIG", "dxvk.enableMemoryDefrag = False", 0);
+		// ENCHANCE uses DXVK Native 1.9.2b. The dxvk.enableMemoryDefrag option
+		// belongs to the later DXVK 2.x runtime and is not part of this config API.
 
 		const char *internalPath = SDL_GetAndroidInternalStoragePath();
 		const char *externalPath = SDL_GetAndroidExternalStoragePath();

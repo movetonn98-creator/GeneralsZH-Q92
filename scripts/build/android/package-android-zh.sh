@@ -3,8 +3,8 @@
 #
 # Flow:
 #   1. Stage the native libraries built by build-android-zh.sh into the Gradle
-#      shell's jniLibs (libmain.so, SDL3, SDL3_image, openal, gamespy, DXVK
-#      d3d8/d3d9, libc++_shared from the NDK).
+#      shell's jniLibs (R8 engine/Turnip, SDL3, and the pinned DXVK Native 1.9.2b
+#      D3D8 bridge + D3D9 runtime, plus libc++_shared from the NDK).
 #   2. Stage SDL3's Java glue (org.libsdl.app.SDLActivity et al) from the
 #      in-tree SDL3 source, so Java and native SDL always match versions.
 #   3. Stage small runtime assets bundled into the APK and extracted on first
@@ -12,7 +12,7 @@
 #   4. gradle assembleDebug -> app-debug.apk, ready for adb install.
 #
 # Game .big archives are NOT packaged: the user copies their own game data to
-# /storage/emulated/0/Android/data/com.generalsx.zerohour/files/ (see
+# /storage/emulated/0/Android/data/com.generalsx.zerohour.enchance/files/ (see
 # docs/port/ANDROID_PORT.md).
 #
 # Usage: ./scripts/build/android/package-android-zh.sh [--install]
@@ -289,18 +289,9 @@ if [[ -f "${STAGING}/dxvk.conf" ]]; then
     cp "${STAGING}/dxvk.conf" "${ASSETS}/dxvk.conf"
 else
     cat > "${ASSETS}/dxvk.conf" <<'EOF'
-# DXVK configuration for GeneralsX Zero Hour on Android.
-# Read from the game's working directory at startup.
-dxvk.logLevel = none
-# RTS camera angles smear terrain with plain trilinear; 16x anisotropic is the
-# single biggest perceived-sharpness win and free on modern mobile GPUs.
+# DXVK Native 1.9.2b configuration.
+# Keep the high-quality anisotropic filtering used by the R8-derived build.
 d3d9.samplerAnisotropy = 16
-# Background memory defragmentation corrupted the allocation pool on a real
-# Adreno device (use-after-free crash in createAllocation; upstream has the
-# same class of workaround for Intel ANV, dxvk issue #4395). SDL3Main.cpp
-# also forces this via DXVK_CONFIG so existing installs with an older
-# dxvk.conf in their game folder are covered too.
-dxvk.enableMemoryDefrag = False
 EOF
 fi
 
@@ -421,6 +412,6 @@ if [[ $DO_INSTALL -eq 1 ]]; then
     echo "==> adb install -r"
     adb install -r "${APK}"
     echo "==> Installed. Game data goes to:"
-    echo "    /storage/emulated/0/Android/data/com.generalsx.zerohour/files/"
-    echo "    e.g.: adb push ~/GeneralsX/GeneralsZH/. /storage/emulated/0/Android/data/com.generalsx.zerohour/files/"
+    echo "    /storage/emulated/0/Android/data/com.generalsx.zerohour.enchance/files/"
+    echo "    e.g.: adb push ~/GeneralsX/GeneralsZH/. /storage/emulated/0/Android/data/com.generalsx.zerohour.enchance/files/"
 fi

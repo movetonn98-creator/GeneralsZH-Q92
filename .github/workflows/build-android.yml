@@ -1,5 +1,5 @@
 name: Build Android
-run-name: Turnip 26.0.0 R8 experiment — ${{ github.ref_name }}
+run-name: ENCHANCE — DXVK Native 1.9.2b — ${{ github.ref_name }}
 
 permissions:
   # GeneralsX @feature Android port 09/07/2026 contents:write is needed for the
@@ -17,17 +17,18 @@ permissions:
   actions: write
 
 on:
-  # Manual dispatch only: the R8 branch must never start a build on push.
-  # GeneralsX @bugfix Android CI 01/08/2026 dropped the push: trigger that
-  # used to fire a full CI build on every push to main/claude/** touching
-  # these paths. This session's actual dev loop builds and checksum-verifies
-  # locally (scripts/build/android/build-local-sandboxed.sh) before ever
-  # pushing, and pushes to BOTH main and the working branch on every commit
-  # (main is kept fast-forwarded) -- so every commit was silently kicking off
-  # two full ~15min CI builds nobody was looking at, burning real Actions
-  # usage for zero benefit. pull_request/workflow_dispatch (manual runs,
-  # including the "publish a Release" path) are unaffected and still work
-  # exactly as before.
+  # R8 remains manual-only. A push trigger is deliberately limited to the one
+  # ENCHANCE experiment branch so its first candidate can be built without
+  # enabling duplicate builds on main or the R8 branch.
+  push:
+    branches:
+      - enchance-dxvk-native-1.9.2b
+    paths:
+      - 'Core/Main/SDL3Main.cpp'
+      - 'android/**'
+      - 'scripts/build/android/**'
+      - '.github/workflows/build-android.yml'
+      - 'docs/ENCHANCE_ANDROID_BUILD.md'
   pull_request:
     branches:
       - main
@@ -310,7 +311,7 @@ jobs:
             -DANDROID_CI_BUILD_NUMBER=${{ github.run_number }} \
             2>&1 | tee logs/configure_android.log
 
-      - name: Build z_generals (libmain.so) + DXVK d3d8/d3d9
+      - name: Build z_generals (libmain.so) + Turnip Vulkan shim
         run: |
           set -o pipefail
           mkdir -p logs
@@ -319,9 +320,11 @@ jobs:
           # round-trip; the exit code still fails the step when anything broke.
           # The NetherSX2-derived namespace shim is runtime-loaded by SDL3.
           # Build its three shared libraries in the same single Ninja invocation.
-          cmake --build build/${{ env.PRESET }} --target z_generals dxvk_d3d8_install \
-            q92_turnip_vulkan_shim -- -k 0 2>&1 | tee logs/build_android.log
+          cmake --build build/${{ env.PRESET }} --target z_generals q92_turnip_vulkan_shim -- -k 0 2>&1 | tee logs/build_android.log
           ccache --show-stats
+
+      - name: Stage pinned DXVK Native 1.9.2b runtime
+        run: bash ./scripts/build/android/stage-dxvk-native-1.9.2b.sh "build/${{ env.PRESET }}"
 
       - name: Verify artifacts
         run: |
@@ -378,9 +381,21 @@ jobs:
             echo "::error::libmain_hook.so missing android_dlopen_ext interposer"; exit 1; }
           grep -F "android_load_sphal_library" <<<"$HOOK_SYMBOLS" >/dev/null || {
             echo "::error::libmain_hook.so missing android_load_sphal_library interposer"; exit 1; }
-          strings "build/${{ env.PRESET }}/libdxvk_d3d9.so" | grep -q Sdl3WsiDriver || {
-            echo "::error::libdxvk_d3d9.so built without the SDL3 WSI (silent fallback)"; exit 1; }
-          echo "Artifacts verified: AArch64 libmain.so + DXVK with SDL3 WSI"
+          DXVK_STRINGS="$(strings "build/${{ env.PRESET }}/libdxvk_d3d9.so")"
+          grep -Fq "DXVK v1.9.2" <<<"$DXVK_STRINGS" || {
+            echo "::error::D3D9 runtime is not DXVK Native 1.9.2b"; exit 1; }
+          grep -Fq "SDL3 WSI" <<<"$DXVK_STRINGS" || {
+            echo "::error::DXVK Native runtime lacks SDL3 WSI"; exit 1; }
+          D3D8_SYMBOLS="$("$READELF" --dyn-syms -W "build/${{ env.PRESET }}/libdxvk_d3d8.so")"
+          grep -Fq "Direct3DCreate8" <<<"$D3D8_SYMBOLS" || {
+            echo "::error::D3D8 bridge lacks Direct3DCreate8"; exit 1; }
+          D3D9_SYMBOLS="$("$READELF" --dyn-syms -W "build/${{ env.PRESET }}/libdxvk_d3d9.so")"
+          grep -Fq "Direct3DCreate9" <<<"$D3D9_SYMBOLS" || {
+            echo "::error::DXVK Native runtime lacks Direct3DCreate9"; exit 1; }
+          D3D8_NEEDED="$("$READELF" -d "build/${{ env.PRESET }}/libdxvk_d3d8.so")"
+          grep -Fq "libdxvk_d3d9.so" <<<"$D3D8_NEEDED" || {
+            echo "::error::D3D8 bridge is not linked to the packaged D3D9 soname"; exit 1; }
+          echo "Artifacts verified: AArch64 engine + DXVK Native 1.9.2b + D3D8 bridge + SDL3 WSI"
 
       # GeneralsX @feature Android CI 06/09/2026 The strip step below is what
       # keeps the APK at ~42MB instead of ~118MB, but it also destroys the one
@@ -459,7 +474,7 @@ jobs:
           # Gradle falls back to whatever is committed in build.gradle.
           echo "version_code=${{ inputs.version_code || '' }}" >> "$GITHUB_OUTPUT"
           echo "version_name=${{ inputs.version_name || '' }}" >> "$GITHUB_OUTPUT"
-          echo "apk_name=GeneralsXZH-android-run${{ github.run_number }}.apk" >> "$GITHUB_OUTPUT"
+          echo "apk_name=GeneralsZH-ENCHANCE-DXVK192b-run${{ github.run_number }}.apk" >> "$GITHUB_OUTPUT"
 
       - name: Package APK
         env:

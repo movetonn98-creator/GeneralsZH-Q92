@@ -1,8 +1,8 @@
 #!/bin/bash
 # Build Zero Hour for Android (arm64-v8a): checks deps, configures the
-# android-vulkan preset, builds the game (libmain.so) and the DXVK d3d8/d3d9
-# translation libraries, then verifies the artifacts are really Android/AArch64
-# with the SDL3 WSI compiled in ("trust no successful exit code").
+# android-vulkan preset, builds the game (libmain.so) and Turnip shim, stages the pinned DXVK Native 1.9.2b
+# D3D8-to-D3D9 runtime pair, then verifies the artifacts are really Android/AArch64
+# and that the staged renderer/bridge exports are correct ("trust no successful exit code").
 #
 # Prerequisites:
 #   - Android NDK r26+          export ANDROID_NDK_HOME=~/Android/Sdk/ndk/<ver>
@@ -74,7 +74,7 @@ if [[ $CONFIGURE_ONLY -eq 1 ]]; then
     exit 0
 fi
 
-echo "==> Building z_generals (libmain.so) + DXVK d3d8/d3d9"
+echo "==> Building z_generals (libmain.so) + Turnip Vulkan shim"
 # The NetherSX2-derived namespace loader is runtime-loaded by SDL3.
 # Build its three shared libraries explicitly in this targeted local workflow.
 # GeneralsX @build Android port 08/09/2026 Force the crash handler to recompile every
@@ -86,8 +86,11 @@ echo "==> Building z_generals (libmain.so) + DXVK d3d8/d3d9"
 # another because of it. One touch is cheaper than that ambiguity.
 touch "${PROJECT_ROOT}/GeneralsMD/Code/Main/AndroidCrashHandler.cpp"
 
-cmake --build "${BUILD_DIR}" --target z_generals dxvk_d3d8_install \
-    q92_turnip_vulkan_shim
+cmake --build "${BUILD_DIR}" --target z_generals q92_turnip_vulkan_shim
+
+# Replace the build-tree DXVK 2.6 outputs with the pinned, verified 1.9.2b
+# D3D8 bridge + D3D9 runtime pair used by the ENCHANCE APK.
+bash "${SCRIPT_DIR}/stage-dxvk-native-1.9.2b.sh" "${BUILD_DIR}"
 
 # --- artifact verification ---------------------------------------------------
 # Silent fallbacks all exit 0; check what actually got built.
@@ -122,14 +125,31 @@ for lib in libvulkad.so libhook_impl.so libmain_hook.so; do
     fi
 done
 DXVK_D3D9_STRINGS="$(strings "${BUILD_DIR}/libdxvk_d3d9.so" || true)"
-if ! grep -q "Sdl3WsiDriver" <<< "${DXVK_D3D9_STRINGS}"; then
-    echo "ERROR: libdxvk_d3d9.so was built WITHOUT the SDL3 WSI (silent SDL2/none fallback)."
-    echo "       The game window is SDL3; this DXVK cannot present. Check the meson"
-    echo "       configure log in ${BUILD_DIR}/_deps/dxvk-build-android/meson-logs/."
+grep -Fq "DXVK v1.9.2" <<< "${DXVK_D3D9_STRINGS}" || {
+    echo "ERROR: staged D3D9 runtime is not DXVK Native 1.9.2b."
     exit 1
-fi
+}
+grep -Fq "SDL3 WSI" <<< "${DXVK_D3D9_STRINGS}" || {
+    echo "ERROR: staged DXVK Native runtime lacks the SDL3 WSI."
+    exit 1
+}
+D3D8_SYMBOLS="$("${READELF}" --dyn-syms -W "${BUILD_DIR}/libdxvk_d3d8.so")"
+grep -Fq "Direct3DCreate8" <<< "${D3D8_SYMBOLS}" || {
+    echo "ERROR: D3D8 bridge does not export Direct3DCreate8."
+    exit 1
+}
+D3D9_SYMBOLS="$("${READELF}" --dyn-syms -W "${BUILD_DIR}/libdxvk_d3d9.so")"
+grep -Fq "Direct3DCreate9" <<< "${D3D9_SYMBOLS}" || {
+    echo "ERROR: DXVK Native runtime does not export Direct3DCreate9."
+    exit 1
+}
+D3D8_NEEDED="$("${READELF}" -d "${BUILD_DIR}/libdxvk_d3d8.so")"
+grep -Fq "libdxvk_d3d9.so" <<< "${D3D8_NEEDED}" || {
+    echo "ERROR: D3D8 bridge is not linked to the packaged DXVK D3D9 soname."
+    exit 1
+}
 
 echo "==> OK"
 echo "    game:  ${GAME_LIB}"
-echo "    dxvk:  ${BUILD_DIR}/libdxvk_d3d8.so + libdxvk_d3d9.so (SDL3 WSI verified)"
+echo "    dxvk:  DXVK Native 1.9.2b + d3d8to9 bridge (SDL3 WSI verified)"
 echo "Next: ./scripts/build/android/package-android-zh.sh"
