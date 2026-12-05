@@ -284,7 +284,7 @@ fi
 rm -rf "${ASSETS}/fonts"
 cp -R "${STAGING}/fonts" "${ASSETS}/fonts"
 
-# dxvk.conf — Android defaults: 16x aniso, GPL Auto, four pipeline workers, quiet logs.
+# dxvk.conf — Android R8 test: 8x aniso, GPL Auto, four pipeline workers, quiet logs.
 if [[ -f "${STAGING}/dxvk.conf" ]]; then
     cp "${STAGING}/dxvk.conf" "${ASSETS}/dxvk.conf"
 else
@@ -292,9 +292,9 @@ else
 # DXVK configuration for GeneralsX Zero Hour on Android.
 # Read from the game's working directory at startup.
 dxvk.logLevel = none
-# RTS camera angles smear terrain with plain trilinear; 16x anisotropic is the
-# single biggest perceived-sharpness win and free on modern mobile GPUs.
-d3d9.samplerAnisotropy = 16
+# R8 experiment: cap anisotropy at 8x to test GPU texture-sampling cost on Adreno 620.
+# DXVK_CONFIG in SDL3Main.cpp enforces the same value for existing installs.
+d3d9.samplerAnisotropy = 8
 # Background memory defragmentation corrupted the allocation pool on a real
 # Adreno device (use-after-free crash in createAllocation; upstream has the
 # same class of workaround for Intel ANV, dxvk issue #4395). SDL3Main.cpp
