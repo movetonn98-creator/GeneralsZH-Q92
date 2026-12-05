@@ -73,6 +73,8 @@
 #include "d3dx8tex.h"
 #include "dx8caps.h"
 
+#include <new>
+
 
 // Turn this on to turn off pixel shaders. jba[4/3/2003]
 #define do_not_DISABLE_PIXEL_SHADERS 1
@@ -3168,25 +3170,71 @@ HRESULT W3DShaderManager::LoadAndCreateD3DShader(const char* strFilePath, const 
 		}
 
 		FileInfo fileInfo;
-		TheFileSystem->getFileInfo(normalizedPath, &fileInfo);
-		DWORD dwFileSize = fileInfo.sizeLow;
-
-		fprintf(stderr, "[ASSET_LOAD] File found: path='%s' size=%u bytes\n", 
-			normalizedPath.str(), dwFileSize);
-
-		// GeneralsX @bugfix BenderAI 13/02/2026 Use new[] instead of HeapAlloc (fighter19 pattern)
-		const DWORD* pShader = new DWORD[dwFileSize / sizeof(DWORD)]();
-		if (!pShader)
+		if (!TheFileSystem->getFileInfo(normalizedPath, &fileInfo))
 		{
-			fprintf(stderr, "[ASSET_FAIL] Out of memory allocating %u bytes for shader data\n", dwFileSize);
-			OutputDebugString( "Failed to allocate memory to load shader\n " );
+			fprintf(stderr,
+				"[ASSET_FAIL] getFileInfo failed: path='%s'\n",
+				normalizedPath.str());
 			file->close();
 			return E_FAIL;
 		}
 
-		file->read((void *)pShader, dwFileSize);
+		// Shader bytecode is small; reject unsupported/invalid sizes before allocation.
+		if (fileInfo.sizeHigh != 0 || fileInfo.sizeLow <= 0)
+		{
+			fprintf(stderr,
+				"[ASSET_FAIL] Invalid shader size: path='%s' sizeHigh=%d sizeLow=%d\n",
+				normalizedPath.str(), fileInfo.sizeHigh, fileInfo.sizeLow);
+			file->close();
+			return E_FAIL;
+		}
+
+		DWORD dwFileSize = (DWORD)fileInfo.sizeLow;
+		if ((dwFileSize % sizeof(DWORD)) != 0)
+		{
+			fprintf(stderr,
+				"[ASSET_FAIL] Shader size is not DWORD-aligned: path='%s' size=%u\n",
+				normalizedPath.str(), (unsigned int)dwFileSize);
+			file->close();
+			return E_FAIL;
+		}
+
+		fprintf(stderr, "[ASSET_LOAD] File found: path='%s' size=%u bytes\n",
+			normalizedPath.str(), (unsigned int)dwFileSize);
+
+		// GeneralsX @diagnostic 05/12/2026 Validate shader read before passing bytecode to D3D/DXVK.
+		DWORD* pShader = new (std::nothrow) DWORD[dwFileSize / sizeof(DWORD)]();
+		if (!pShader)
+		{
+			fprintf(stderr,
+				"[ASSET_FAIL] Memory allocation failed: path='%s' size=%u\n",
+				normalizedPath.str(), (unsigned int)dwFileSize);
+			OutputDebugString("Failed to allocate memory to load shader\n");
+			file->close();
+			return E_FAIL;
+		}
+
+		Int bytesRead = file->read((void*)pShader, (Int)dwFileSize);
 		file->close();
 		file = nullptr;
+
+		if (bytesRead != (Int)dwFileSize)
+		{
+			fprintf(stderr,
+				"[ASSET_FAIL] Incomplete shader read: path='%s' expected=%u actual=%d\n",
+				normalizedPath.str(), (unsigned int)dwFileSize, bytesRead);
+			delete[] pShader;
+			return E_FAIL;
+		}
+
+		DWORD wordCount = dwFileSize / sizeof(DWORD);
+		DWORD dumpCount = wordCount < 8 ? wordCount : 8;
+		fprintf(stderr,
+			"[ASSET_DATA] Shader=%s path='%s' DWORDs=%u first_words=",
+			shaderTypeStr, normalizedPath.str(), (unsigned int)wordCount);
+		for (DWORD i = 0; i < dumpCount; ++i)
+			fprintf(stderr, "%s%08x", i ? " " : "", (unsigned int)pShader[i]);
+		fprintf(stderr, "\n");
 
 		if (ShaderType) // SHADERTYPE_VERTEX
 		{
