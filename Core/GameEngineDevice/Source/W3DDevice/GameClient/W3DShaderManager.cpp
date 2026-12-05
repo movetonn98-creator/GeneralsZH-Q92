@@ -73,6 +73,8 @@
 #include "d3dx8tex.h"
 #include "dx8caps.h"
 
+#include <new>
+
 
 // Turn this on to turn off pixel shaders. jba[4/3/2003]
 #define do_not_DISABLE_PIXEL_SHADERS 1
@@ -3133,7 +3135,7 @@ HRESULT W3DShaderManager::LoadAndCreateD3DShader(const char* strFilePath, const 
 
 		// GeneralsX @bugfix BenderAI 18/02/2026 Add comprehensive asset loading diagnostics
 		const char* shaderTypeStr = ShaderType ? "VERTEX" : "PIXEL";
-		fprintf(stderr, "[ASSET_LOAD] Attempting to load shader (%s): file='%s'\n", 
+		fprintf(stderr, "[ASSET_LOAD] Attempting to load shader (%s): file='%s'\n",
 			shaderTypeStr, strFilePath ? strFilePath : "(null)");
 
 		// GeneralsX @bugfix BenderAI 18/02/2026 Normalize path for cross-platform compatibility (fighter19 pattern)
@@ -3141,52 +3143,95 @@ HRESULT W3DShaderManager::LoadAndCreateD3DShader(const char* strFilePath, const 
 		AsciiString normalizedPath = FileSystem::normalizePath(AsciiString(strFilePath));
 		if (normalizedPath.isEmpty())
 		{
-			// Normalization failed - path might be invalid
-			fprintf(stderr, "[ASSET_FAIL] Could not normalize path: original='%s'\n", 
+			fprintf(stderr, "[ASSET_FAIL] Could not normalize path: original='%s'\n",
 				strFilePath ? strFilePath : "(null)");
 			char debugMsg[512];
-			snprintf(debugMsg, sizeof(debugMsg), "ERROR: Could not normalize shader file path: '%s'\n", 
+			snprintf(debugMsg, sizeof(debugMsg), "ERROR: Could not normalize shader file path: '%s'\n",
 				strFilePath ? strFilePath : "(null)");
 			OutputDebugString(debugMsg);
 			return E_FAIL;
 		}
 
-		fprintf(stderr, "[ASSET_PATH] Original: '%s' -> Normalized: '%s'\n", 
+		fprintf(stderr, "[ASSET_PATH] Original: '%s' -> Normalized: '%s'\n",
 			strFilePath ? strFilePath : "(null)", normalizedPath.str());
 
 		file = TheFileSystem->openFile(normalizedPath.str(), File::READ | File::BINARY);
 		if (file == nullptr)
 		{
-			// GeneralsX @bugfix BenderAI 13/02/2026 Log actual filename that's missing
-			fprintf(stderr, "[ASSET_FAIL] File not found in VFS: normalized_path='%s'\n", 
+			fprintf(stderr, "[ASSET_FAIL] File not found in VFS: normalized_path='%s'\n",
 				normalizedPath.str());
 			char debugMsg[512];
-			snprintf(debugMsg, sizeof(debugMsg), "ERROR: Could not find shader file: '%s' (normalized: '%s')\n", 
+			snprintf(debugMsg, sizeof(debugMsg), "ERROR: Could not find shader file: '%s' (normalized: '%s')\n",
 				strFilePath ? strFilePath : "(null)", normalizedPath.str());
 			OutputDebugString(debugMsg);
 			return E_FAIL;
 		}
 
 		FileInfo fileInfo;
-		TheFileSystem->getFileInfo(normalizedPath, &fileInfo);
-		DWORD dwFileSize = fileInfo.sizeLow;
-
-		fprintf(stderr, "[ASSET_LOAD] File found: path='%s' size=%u bytes\n", 
-			normalizedPath.str(), dwFileSize);
-
-		// GeneralsX @bugfix BenderAI 13/02/2026 Use new[] instead of HeapAlloc (fighter19 pattern)
-		const DWORD* pShader = new DWORD[dwFileSize / sizeof(DWORD)]();
-		if (!pShader)
+		if (!TheFileSystem->getFileInfo(normalizedPath, &fileInfo))
 		{
-			fprintf(stderr, "[ASSET_FAIL] Out of memory allocating %u bytes for shader data\n", dwFileSize);
-			OutputDebugString( "Failed to allocate memory to load shader\n " );
+			fprintf(stderr,
+				"[ASSET_FAIL] getFileInfo failed: path='%s'\n",
+				normalizedPath.str());
 			file->close();
 			return E_FAIL;
 		}
 
-		file->read((void *)pShader, dwFileSize);
+		if (fileInfo.sizeHigh != 0 || fileInfo.sizeLow <= 0)
+		{
+			fprintf(stderr,
+				"[ASSET_FAIL] Invalid shader size: path='%s' sizeHigh=%d sizeLow=%d\n",
+				normalizedPath.str(), fileInfo.sizeHigh, fileInfo.sizeLow);
+			file->close();
+			return E_FAIL;
+		}
+
+		DWORD dwFileSize = (DWORD)fileInfo.sizeLow;
+		if ((dwFileSize % sizeof(DWORD)) != 0)
+		{
+			fprintf(stderr,
+				"[ASSET_FAIL] Shader size is not DWORD-aligned: path='%s' size=%u\n",
+				normalizedPath.str(), (unsigned int)dwFileSize);
+			file->close();
+			return E_FAIL;
+		}
+
+		fprintf(stderr, "[ASSET_LOAD] File found: path='%s' size=%u bytes\n",
+			normalizedPath.str(), (unsigned int)dwFileSize);
+
+		// Diagnostic: validate shader read before passing bytecode to D3D/DXVK.
+		DWORD* pShader = new (std::nothrow) DWORD[dwFileSize / sizeof(DWORD)]();
+		if (!pShader)
+		{
+			fprintf(stderr,
+				"[ASSET_FAIL] Memory allocation failed: path='%s' size=%u\n",
+				normalizedPath.str(), (unsigned int)dwFileSize);
+			OutputDebugString("Failed to allocate memory to load shader\n");
+			file->close();
+			return E_FAIL;
+		}
+
+		Int bytesRead = file->read((void*)pShader, (Int)dwFileSize);
 		file->close();
 		file = nullptr;
+
+		if (bytesRead != (Int)dwFileSize)
+		{
+			fprintf(stderr,
+				"[ASSET_FAIL] Incomplete shader read: path='%s' expected=%u actual=%d\n",
+				normalizedPath.str(), (unsigned int)dwFileSize, bytesRead);
+			delete[] pShader;
+			return E_FAIL;
+		}
+
+		DWORD wordCount = dwFileSize / sizeof(DWORD);
+		DWORD dumpCount = wordCount < 8 ? wordCount : 8;
+		fprintf(stderr,
+			"[ASSET_DATA] Shader=%s path='%s' DWORDs=%u first_words=",
+			shaderTypeStr, normalizedPath.str(), (unsigned int)wordCount);
+		for (DWORD i = 0; i < dumpCount; ++i)
+			fprintf(stderr, "%s%08x", i ? " " : "", (unsigned int)pShader[i]);
+		fprintf(stderr, "\n");
 
 		if (ShaderType) // SHADERTYPE_VERTEX
 		{
@@ -3197,25 +3242,24 @@ HRESULT W3DShaderManager::LoadAndCreateD3DShader(const char* strFilePath, const 
 			hr = DX8Wrapper::_Get_D3D_Device8()->CreatePixelShader(pShader, pHandle);
 		}
 
-		// GeneralsX @bugfix BenderAI 13/02/2026 Use delete[] instead of HeapFree (fighter19 pattern)
 		delete[] pShader;
 
 		if (FAILED(hr))
 		{
-			fprintf(stderr, "[ASSET_FAIL] Failed to create %s shader: original='%s' hr=0x%08x\n", 
+			fprintf(stderr, "[ASSET_FAIL] Failed to create %s shader: original='%s' hr=0x%08x\n",
 				shaderTypeStr, strFilePath ? strFilePath : "(null)", hr);
-			OutputDebugString( "Failed to create shader\n ");
+			OutputDebugString("Failed to create shader\n ");
 			return E_FAIL;
 		}
 
-		fprintf(stderr, "[ASSET_OK] Successfully created %s shader: original='%s' handle=0x%x\n", 
+		fprintf(stderr, "[ASSET_OK] Successfully created %s shader: original='%s' handle=0x%x\n",
 			shaderTypeStr, strFilePath ? strFilePath : "(null)", *pHandle);
 	}
 	catch(...)
 	{
-		fprintf(stderr, "[ASSET_FAIL] Exception loading shader: file='%s'\n", 
+		fprintf(stderr, "[ASSET_FAIL] Exception loading shader: file='%s'\n",
 			strFilePath ? strFilePath : "(null)");
-		OutputDebugString( "Error opening file \n" );
+		OutputDebugString("Error opening file \n");
 		return E_FAIL;
 	}
 
