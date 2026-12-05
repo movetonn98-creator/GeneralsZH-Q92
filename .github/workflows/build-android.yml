@@ -1,5 +1,5 @@
 name: Build Android
-run-name: Turnip 26.0.0 R8 experiment — ${{ github.ref_name }}
+run-name: R8 DXVK 8x anisotropy experiment — ${{ github.ref_name }}
 
 permissions:
   # GeneralsX @feature Android port 09/07/2026 contents:write is needed for the
@@ -17,7 +17,16 @@ permissions:
   actions: write
 
 on:
-  # Manual dispatch only: the R8 branch must never start a build on push.
+  # One isolated push-triggered build for the R8 8x-anisotropy experiment only.
+  # The known-good R8 baseline branch remains manual-dispatch-only.
+  push:
+    branches:
+      - q92-r8-aniso8-test
+    paths:
+      - 'Core/Main/SDL3Main.cpp'
+      - 'scripts/build/android/package-android-zh.sh'
+      - '.github/workflows/build-android.yml'
+  # Manual dispatch remains available for all other branches.
   # GeneralsX @bugfix Android CI 01/08/2026 dropped the push: trigger that
   # used to fire a full CI build on every push to main/claude/** touching
   # these paths. This session's actual dev loop builds and checksum-verifies
