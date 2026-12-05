@@ -1092,10 +1092,7 @@ int main(int argc, char* argv[])
 
 		// Create SDL3 window (Vulkan or OpenGL/GLES surface depending on the backend switch)
 		fprintf(stderr, "INFO: Creating SDL3 %s window...\n", useVulkan ? "Vulkan" : "OpenGL ES");
-		Uint32 windowFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN;  // Start hidden, show after D3D init
-#if !defined(__ANDROID__)
-		windowFlags |= useVulkan ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL;
-#endif
+		Uint32 windowFlags = (useVulkan ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL) | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN;  // Start hidden, show after D3D init
 #if defined(SAGE_MOBILE_PLATFORM)
 		// Request a native-resolution drawable (e.g. 2868x1320 instead of the
 		// 956x440 point size). Without this the swapchain renders at point size and
