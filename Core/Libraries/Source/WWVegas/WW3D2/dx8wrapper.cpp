@@ -307,6 +307,31 @@ bool DX8Wrapper::Pillarbox_Setup(int gameW, int gameH)
 void DX8Wrapper::Pillarbox_Begin()
 {
 	if (!s_pillarboxEnabled || !s_offscreenSurf || !s_depthSurf) return;
+
+	// TEMPORARY DIAGNOSTIC: when Vulkan's game and backbuffer aspect ratios
+	// match, bypass the offscreen render-target + final texture blit entirely.
+	// Get_Render_Target_Resolution() will report s_bbW/s_bbH while
+	// s_pillarboxEnabled is true, so the engine renders directly to the real
+	// backbuffer. If this restores the image, the fault is isolated to the
+	// offscreen/Pillarbox composition path, not device creation or Present.
+	if (d3d8gles_ShouldUseVulkanBackend()
+		&& !s_pillarboxActive
+		&& CurrentRenderTarget == nullptr
+		&& s_renderW > 0 && s_renderH > 0
+		&& s_bbW > 0 && s_bbH > 0
+		&& (long long)s_renderW * (long long)s_bbH
+			== (long long)s_renderH * (long long)s_bbW)
+	{
+		static bool diagnosticLogged = false;
+		if (!diagnosticLogged)
+		{
+			fprintf(stderr,
+				"[GX-PILLARBOX-DIAG] Vulkan direct-backbuffer bypass: render=%dx%d backbuffer=%dx%d aspect=match\\n",
+				s_renderW, s_renderH, s_bbW, s_bbH);
+			diagnosticLogged = true;
+		}
+		return;
+	}
 	// GeneralsX @bugfix GitHub Copilot 10/05/2026 Route pillarbox target switches through the DX8Wrapper cache so render-target size queries stay correct during the frame.
 	Set_Render_Target(s_offscreenSurf, s_depthSurf);
 	// GeneralsX @bugfix GitHub Copilot 10/05/2026 Pillarbox uses an offscreen target for presentation only and must not advertise the whole frame as an effect RTT pass.
