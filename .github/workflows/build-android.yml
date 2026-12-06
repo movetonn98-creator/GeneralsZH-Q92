@@ -25,6 +25,7 @@ on:
       - enchance-dxvk-native-1.9.2b
     paths:
       - 'Core/Main/SDL3Main.cpp'
+      - 'Core/Libraries/Source/WWVegas/WW3D2/dx8wrapper.cpp'
       - 'android/**'
       - 'scripts/build/android/**'
       - '.github/workflows/build-android.yml'
