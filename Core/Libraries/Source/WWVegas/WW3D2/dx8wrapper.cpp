@@ -330,6 +330,15 @@ void DX8Wrapper::Pillarbox_Begin()
 				s_renderW, s_renderH, s_bbW, s_bbH);
 			diagnosticLogged = true;
 		}
+		// The bypass renders directly to the real backbuffer, so the offscreen
+		// scene viewport from the normal Pillarbox path must not be retained.
+		D3DVIEWPORT8 directViewport = {
+			0, 0,
+			(DWORD)s_bbW,
+			(DWORD)s_bbH,
+			0.0f, 1.0f
+		};
+		D3DDevice->SetViewport(&directViewport);
 		return;
 	}
 	// GeneralsX @bugfix GitHub Copilot 10/05/2026 Route pillarbox target switches through the DX8Wrapper cache so render-target size queries stay correct during the frame.
