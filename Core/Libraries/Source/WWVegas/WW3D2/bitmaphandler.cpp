@@ -163,6 +163,13 @@ void BitmapHandlerClass::Copy_Image(
 	WWASSERT(dest_surface_width);
 	WWASSERT(dest_surface_height);
 
+	// GeneralsX @fix Android port Vulkan/DXVK - Enhanced Mod textures may
+	// arrive with null source surface when DXVK/Vulkan can't upload them.
+	// Skip copy instead of crashing with SIGSEGV in Copy_Image.
+	if (!dest_surface || !src_surface) {
+		return;
+	}
+
 	// Bumpmap?
 	if (dest_surface_format==WW3D_FORMAT_U8V8 ||
 		dest_surface_format==WW3D_FORMAT_L6V5U5 ||
