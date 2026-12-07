@@ -3205,8 +3205,9 @@ HRESULT W3DShaderManager::LoadAndCreateD3DShader(const char* strFilePath, const 
 		}
 
 		const DWORD dwordCount = dwFileSize / sizeof(DWORD);
-		fprintf(stderr, "[SHADER_DIAG] BYTECODE file='%s' type=%s bytes=%u dwords=%u version=0x%08x\n",
-			normalizedPath.str(), shaderTypeStr, dwFileSize, dwordCount, pShader[0]);
+		fprintf(stderr, "[SHADER_DIAG] BYTECODE file='%s' type=%s bytes=%u dwords=%u version=0x%08x model=%u.%u\n",
+			normalizedPath.str(), shaderTypeStr, dwFileSize, dwordCount, pShader[0],
+			(pShader[0] >> 8) & 0xff, pShader[0] & 0xff);
 		for (DWORD i = 0; i < dwordCount && i < 8; ++i)
 			fprintf(stderr, "[SHADER_DIAG] DWORD[%u]=0x%08x\n", i, pShader[i]);
 		fprintf(stderr, "[SHADER_DIAG] END_TOKEN file='%s' value=0x%08x\n",
