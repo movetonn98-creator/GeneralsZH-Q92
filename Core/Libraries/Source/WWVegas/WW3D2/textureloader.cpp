@@ -59,6 +59,7 @@
 #include "ddsfile.h"
 #include "bitmaphandler.h"
 #include "wwprofile.h"
+#include <cstdio>
 
 bool TextureLoader::TextureLoadSuspended;
 int TextureLoader::TextureInactiveOverrideTime = 0;
@@ -1794,13 +1795,22 @@ void TextureLoadTaskClass::Unlock_Surfaces()
 
 bool TextureLoadTaskClass::Load_Compressed_Mipmap()
 {
+	const char *texture_path = (const char *)Texture->Get_Full_Path();
 	DDSFileClass dds_file(Texture->Get_Full_Path(), Get_Reduction());
 
-	// if we can't load from file, indicate error.
-	if (!dds_file.Is_Available() || !dds_file.Load())
+	// Diagnostic only: preserve the original DDS -> TGA fallback behavior.
+	const bool dds_available = dds_file.Is_Available();
+	const bool dds_loaded = dds_available && dds_file.Load();
+	if (!dds_loaded)
 	{
+		fprintf(stderr, "[TEXDIAG] DDS fallback path='%s' available=%d loaded=%d reduction=%u\n",
+			texture_path, dds_available ? 1 : 0, dds_loaded ? 1 : 0, Get_Reduction());
 		return false;
 	}
+
+	fprintf(stderr, "[TEXDIAG] DDS loaded path='%s' format=%d size=%ux%u mips=%u reduction=%u\n",
+		texture_path, (int)dds_file.Get_Format(), dds_file.Get_Width(0), dds_file.Get_Height(0),
+		dds_file.Get_Mip_Level_Count(), Get_Reduction());
 
 	// regular 2d texture
 	unsigned int width = Get_Width();
@@ -1831,15 +1841,27 @@ bool TextureLoadTaskClass::Load_Compressed_Mipmap()
 
 bool TextureLoadTaskClass::Load_Uncompressed_Mipmap()
 {
+	const char *texture_path = (const char *)Texture->Get_Full_Path();
+	fprintf(stderr, "[TEXDIAG] TGA fallback begin path='%s' target=%ux%u mips=%u reduction=%u\n",
+		texture_path, Get_Width(), Get_Height(), Get_Mip_Level_Count(), Get_Reduction());
+
 	if (!Get_Mip_Level_Count())
 	{
+		fprintf(stderr, "[TEXDIAG] TGA abort path='%s' reason=no_mip_levels\n", texture_path);
 		return false;
 	}
 
 	Targa targa;
+	fprintf(stderr, "[TEXDIAG] TGA open begin path='%s'\n", texture_path);
 	if (TARGA_ERROR_HANDLER(targa.Open(Texture->Get_Full_Path(), TGA_READMODE), Texture->Get_Full_Path())) {
+		fprintf(stderr, "[TEXDIAG] TGA open failed path='%s'\n", texture_path);
 		return false;
 	}
+
+	const unsigned int original_image_descriptor = targa.Header.ImageDescriptor;
+	fprintf(stderr, "[TEXDIAG] TGA header path='%s' size=%ux%u descriptor=0x%02x cmap_depth=%u\n",
+		texture_path, targa.Header.Width, targa.Header.Height,
+		original_image_descriptor, targa.Header.CMapDepth);
 
 	// DX8 uses image upside down compared to TGA
 	targa.Header.ImageDescriptor ^= TGAIDF_YORIGIN;
@@ -1848,7 +1870,12 @@ bool TextureLoadTaskClass::Load_Uncompressed_Mipmap()
 	WW3DFormat dest_format;
 	unsigned int src_bpp = 0;
 	Get_WW3D_Format(dest_format,src_format,src_bpp,targa);
-	if (src_format==WW3D_FORMAT_UNKNOWN) return false;
+	fprintf(stderr, "[TEXDIAG] TGA format path='%s' src_format=%d detected_dest_format=%d src_bpp=%u\n",
+		texture_path, (int)src_format, (int)dest_format, src_bpp);
+	if (src_format==WW3D_FORMAT_UNKNOWN) {
+		fprintf(stderr, "[TEXDIAG] TGA abort path='%s' reason=unknown_source_format\n", texture_path);
+		return false;
+	}
 
 	dest_format = Get_Format();	// Texture can be requested in different format than the most obvious from the TGA
 
@@ -1861,26 +1888,41 @@ bool TextureLoadTaskClass::Load_Uncompressed_Mipmap()
 	unsigned int height		= Get_Height();
 
 	// NOTE: We load the palette but we do not yet support paletted textures!
+	fprintf(stderr, "[TEXDIAG] TGA pixel load begin path='%s' src=%ux%u src_bpp=%u target=%ux%u dest_format=%d\n",
+		texture_path, src_width, src_height, src_bpp, width, height, (int)dest_format);
 	if (TARGA_ERROR_HANDLER(targa.Load(Texture->Get_Full_Path(), TGAF_IMAGE, false), Texture->Get_Full_Path())) {
+		fprintf(stderr, "[TEXDIAG] TGA pixel load failed path='%s'\n", texture_path);
 		return false;
 	}
 
 	unsigned char * src_surface			= (unsigned char*)targa.GetImage();
 	unsigned char * converted_surface	= nullptr;
+	fprintf(stderr, "[TEXDIAG] TGA pixel load done path='%s' src_ptr=%p\n", texture_path, (void*)src_surface);
 
 	// No paletted format allowed when generating mipmaps
 	Vector3 hsv_shift=HSVShift;
-	if (	src_format	== WW3D_FORMAT_A1R5G5B5
-		|| src_format	== WW3D_FORMAT_R5G6B5
-		|| src_format	== WW3D_FORMAT_A4R4G4B4
-		||	src_format	== WW3D_FORMAT_P8
-		|| src_format	== WW3D_FORMAT_L8
-		|| src_width	!= width
-		|| src_height	!= height) {
+	const bool needs_conversion =
+		src_format == WW3D_FORMAT_A1R5G5B5
+		|| src_format == WW3D_FORMAT_R5G6B5
+		|| src_format == WW3D_FORMAT_A4R4G4B4
+		|| src_format == WW3D_FORMAT_P8
+		|| src_format == WW3D_FORMAT_L8
+		|| src_width != width
+		|| src_height != height;
+
+	fprintf(stderr, "[TEXDIAG] TGA layout path='%s' src=%ux%u src_pitch=%u src_format=%d dst=%ux%u dst_format=%d convert=%d\n",
+		texture_path, src_width, src_height, src_width * src_bpp, (int)src_format,
+		width, height, (int)dest_format, needs_conversion ? 1 : 0);
+
+	if (needs_conversion) {
 
 		converted_surface = new unsigned char[width*height*4];
 		dest_format = Get_Valid_Texture_Format(WW3D_FORMAT_A8R8G8B8, false);
 
+		fprintf(stderr, "[TEXDIAG] Copy_Image begin stage=convert path='%s' src=%ux%u pitch=%u format=%d dst=%ux%u pitch=%u format=%d alloc_bytes=%llu\n",
+			texture_path, src_width, src_height, src_width * src_bpp, (int)src_format,
+			width, height, width * 4, (int)WW3D_FORMAT_A8R8G8B8,
+			(unsigned long long)width * (unsigned long long)height * 4ULL);
 		BitmapHandlerClass::Copy_Image(
 			converted_surface,
 			width,
@@ -1896,6 +1938,7 @@ bool TextureLoadTaskClass::Load_Uncompressed_Mipmap()
 			targa.Header.CMapDepth>>3,
 			false,
 			hsv_shift);
+		fprintf(stderr, "[TEXDIAG] Copy_Image end stage=convert path='%s'\n", texture_path);
 		hsv_shift=Vector3(0.0f,0.0f,0.0f);
 
 		src_surface	= converted_surface;
@@ -1906,30 +1949,37 @@ bool TextureLoadTaskClass::Load_Uncompressed_Mipmap()
 	}
 
 	unsigned src_pitch = src_width * src_bpp;
+	fprintf(stderr, "[TEXDIAG] TGA ready path='%s' src_ptr=%p src=%ux%u pitch=%u format=%d target=%ux%u dest_format=%d\n",
+		texture_path, (void*)src_surface, src_width, src_height, src_pitch,
+		(int)src_format, width, height, (int)dest_format);
 
 	if (Reduction)
 	{	//texture needs to be reduced so allocate storage for full-sized version.
 		unsigned char * destination_surface	= new unsigned char[width*height*4];
 		//generate upper mip-levels that will be dropped in final texture
 		for (unsigned int level = 0; level < Reduction; ++level) {
-		BitmapHandlerClass::Copy_Image(
-			(unsigned char *)destination_surface,
-			width,
-			height,
-			src_pitch,
-			Get_Format(),
-			src_surface,
-			src_width,
-			src_height,
-			src_pitch,
-			src_format,
-			nullptr,
-			0,
-			true,
-			hsv_shift);
+			fprintf(stderr, "[TEXDIAG] Copy_Image begin stage=reduce path='%s' level=%u src=%ux%u pitch=%u format=%d dst=%ux%u pitch=%u format=%d\n",
+				texture_path, level, src_width, src_height, src_pitch, (int)src_format,
+				width, height, src_pitch, (int)Get_Format());
+			BitmapHandlerClass::Copy_Image(
+				(unsigned char *)destination_surface,
+				width,
+				height,
+				src_pitch,
+				Get_Format(),
+				src_surface,
+				src_width,
+				src_height,
+				src_pitch,
+				src_format,
+				nullptr,
+				0,
+				true,
+				hsv_shift);
+			fprintf(stderr, "[TEXDIAG] Copy_Image end stage=reduce path='%s' level=%u\n", texture_path, level);
 
 			width			>>= 1;
-			height		>>= 1;
+			height			>>= 1;
 			src_width	>>= 1;
 			src_height	>>= 1;
 		}
@@ -1938,6 +1988,9 @@ bool TextureLoadTaskClass::Load_Uncompressed_Mipmap()
 
 	for (unsigned int level = 0; level < Get_Mip_Level_Count(); ++level) {
 		WWASSERT(Get_Locked_Surface_Ptr(level));
+		fprintf(stderr, "[TEXDIAG] Copy_Image begin stage=mipmap path='%s' level=%u src=%ux%u pitch=%u format=%d dst=%ux%u pitch=%u format=%d\n",
+			texture_path, level, src_width, src_height, src_pitch, (int)src_format,
+			width, height, Get_Locked_Surface_Pitch(level), (int)Get_Format());
 		BitmapHandlerClass::Copy_Image(
 			Get_Locked_Surface_Ptr(level),
 			width,
@@ -1953,20 +2006,24 @@ bool TextureLoadTaskClass::Load_Uncompressed_Mipmap()
 			0,
 			true,
 			hsv_shift);
+		fprintf(stderr, "[TEXDIAG] Copy_Image end stage=mipmap path='%s' level=%u\n", texture_path, level);
 		hsv_shift=Vector3(0.0f,0.0f,0.0f);
 
 		width			>>= 1;
-		height		>>= 1;
+		height			>>= 1;
 		src_width	>>= 1;
 		src_height	>>= 1;
 
 		if (!width || !height || !src_width || !src_height) {
+			fprintf(stderr, "[TEXDIAG] Mipmap loop stop path='%s' next_src=%ux%u next_dst=%ux%u\n",
+				texture_path, src_width, src_height, width, height);
 			break;
 		}
 	}
 
 	delete[] converted_surface;
 
+	fprintf(stderr, "[TEXDIAG] TGA fallback complete path='%s'\n", texture_path);
 	return true;
 }
 

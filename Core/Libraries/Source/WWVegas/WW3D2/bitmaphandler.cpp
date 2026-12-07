@@ -19,6 +19,7 @@
 #include "bitmaphandler.h"
 #include "wwdebug.h"
 #include "colorspace.h"
+#include <cstdio>
 
 void Bitmap_Assert(bool condition)
 {
@@ -169,8 +170,12 @@ void BitmapHandlerClass::Copy_Image(
 		dest_surface_format==WW3D_FORMAT_X8L8V8U8) {
 
 		unsigned src_bpp=Get_Bytes_Per_Pixel(src_surface_format);
+		fprintf(stderr, "[TEXDIAG] Copy_Image branch=bumpmap src=%ux%u src_pitch=%u src_bpp=%u src_format=%d dst=%ux%u dst_pitch=%u dst_format=%d\n",
+			src_surface_width, src_surface_height, src_surface_pitch, src_bpp, (int)src_surface_format,
+			dest_surface_width, dest_surface_height, dest_surface_pitch, (int)dest_surface_format);
 
 		for( unsigned y=0; y<dest_surface_height; y++ ) {
+			fprintf(stderr, "[TEXDIAG] Copy_Image bumpmap row=%u/%u\n", y, dest_surface_height);
 			unsigned char* dest_ptr=dest_surface;
 			dest_ptr+=y*dest_surface_pitch;
 			unsigned char* src_ptr_mid=src_surface;

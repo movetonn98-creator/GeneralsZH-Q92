@@ -23,9 +23,12 @@ on:
   push:
     branches:
       - enchance-dxvk-native-1.9.2b
+      - enchance-dxvk-native-1.9.2b-diagnostic
     paths:
       - 'Core/Main/SDL3Main.cpp'
       - 'Core/Libraries/Source/WWVegas/WW3D2/dx8wrapper.cpp'
+      - 'Core/Libraries/Source/WWVegas/WW3D2/bitmaphandler.cpp'
+      - 'Core/Libraries/Source/WWVegas/WW3D2/textureloader.cpp'
       - 'android/**'
       - 'scripts/build/android/**'
       - '.github/workflows/build-android.yml'
