@@ -170,23 +170,33 @@ void BitmapHandlerClass::Copy_Image(
 		dest_surface_format==WW3D_FORMAT_X8L8V8U8) {
 
 		unsigned src_bpp=Get_Bytes_Per_Pixel(src_surface_format);
-		fprintf(stderr, "[TEXDIAG] Copy_Image branch=bumpmap src=%ux%u src_pitch=%u src_bpp=%u src_format=%d dst=%ux%u dst_pitch=%u dst_format=%d\n",
-			src_surface_width, src_surface_height, src_surface_pitch, src_bpp, (int)src_surface_format,
-			dest_surface_width, dest_surface_height, dest_surface_pitch, (int)dest_surface_format);
+		unsigned dest_bpp=Get_Bytes_Per_Pixel(dest_surface_format);
+
+		// Bumpmap generation samples horizontal and vertical neighbours.
+		// Reject invalid layouts before doing pointer arithmetic.
+		if (!dest_surface || !src_surface || !src_bpp || !dest_bpp ||
+			!src_surface_width || !src_surface_height ||
+			dest_surface_width > src_surface_width ||
+			dest_surface_height > src_surface_height ||
+			src_surface_pitch / src_bpp < src_surface_width ||
+			dest_surface_pitch / dest_bpp < dest_surface_width) {
+			fprintf(stderr, "[TEXDIAG] Copy_Image bumpmap rejected invalid layout src=%ux%u pitch=%u bpp=%u dst=%ux%u pitch=%u bpp=%u\n",
+				src_surface_width, src_surface_height, src_surface_pitch, src_bpp,
+				dest_surface_width, dest_surface_height, dest_surface_pitch, dest_bpp);
+			return;
+		}
+
+		fprintf(stderr, "[TEXDIAG] Copy_Image branch=bumpmap bounds_checked src=%ux%u src_pitch=%u src_bpp=%u dst=%ux%u dst_pitch=%u dst_bpp=%u\n",
+			src_surface_width, src_surface_height, src_surface_pitch, src_bpp,
+			dest_surface_width, dest_surface_height, dest_surface_pitch, dest_bpp);
 
 		for( unsigned y=0; y<dest_surface_height; y++ ) {
-			fprintf(stderr, "[TEXDIAG] Copy_Image bumpmap row=%u/%u\n", y, dest_surface_height);
-			unsigned char* dest_ptr=dest_surface;
-			dest_ptr+=y*dest_surface_pitch;
-			unsigned char* src_ptr_mid=src_surface;
-			src_ptr_mid+=y*src_surface_pitch;
-			unsigned char* src_ptr_next_line = ( src_ptr_mid + src_surface_pitch );
-			unsigned char* src_ptr_prev_line = ( src_ptr_mid - src_surface_pitch );
-
-			if( y == src_surface_height-1 )  // Don't go past the last line
-				src_ptr_next_line = src_ptr_mid;
-			if( y == 0 )               // Don't go before first line
-				src_ptr_prev_line = src_ptr_mid;
+			unsigned char* dest_ptr=dest_surface + y*dest_surface_pitch;
+			const unsigned char* src_ptr_mid=src_surface + y*src_surface_pitch;
+			const unsigned char* src_ptr_next_line=src_surface +
+				((y+1 < src_surface_height) ? y+1 : y)*src_surface_pitch;
+			const unsigned char* src_ptr_prev_line=src_surface +
+				((y > 0) ? y-1 : y)*src_surface_pitch;
 
 			for( unsigned x=0; x<dest_surface_width; x++ ) {
 				unsigned pixel00;
@@ -195,11 +205,15 @@ void BitmapHandlerClass::Copy_Image(
 				unsigned pixel10;
 				unsigned pixel1M;
 
-				Read_B8G8R8A8(pixel00,src_ptr_mid,src_surface_format,nullptr,0);
-				Read_B8G8R8A8(pixel01,src_ptr_mid+src_bpp,src_surface_format,nullptr,0);
-				Read_B8G8R8A8(pixelM1,src_ptr_mid-src_bpp,src_surface_format,nullptr,0);
-				Read_B8G8R8A8(pixel10,src_ptr_prev_line,src_surface_format,nullptr,0);
-				Read_B8G8R8A8(pixel1M,src_ptr_next_line,src_surface_format,nullptr,0);
+				const unsigned left_x=(x > 0) ? x-1 : x;
+				const unsigned right_x=(x+1 < src_surface_width) ? x+1 : x;
+				const unsigned char* src_pixel=src_ptr_mid + x*src_bpp;
+
+				Read_B8G8R8A8(pixel00,src_pixel,src_surface_format,nullptr,0);
+				Read_B8G8R8A8(pixel01,src_ptr_mid+right_x*src_bpp,src_surface_format,nullptr,0);
+				Read_B8G8R8A8(pixelM1,src_ptr_mid+left_x*src_bpp,src_surface_format,nullptr,0);
+				Read_B8G8R8A8(pixel10,src_ptr_prev_line+x*src_bpp,src_surface_format,nullptr,0);
+				Read_B8G8R8A8(pixel1M,src_ptr_next_line+x*src_bpp,src_surface_format,nullptr,0);
 
 				// Convert to luminance
 				unsigned char bv00;
