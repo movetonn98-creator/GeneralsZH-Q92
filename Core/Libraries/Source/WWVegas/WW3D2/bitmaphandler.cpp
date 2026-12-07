@@ -265,10 +265,7 @@ void BitmapHandlerClass::Copy_Image(
 					break;
 				}
 
-				// Move one pixel to the left (src is 32-bpp)
-				src_ptr_mid+=src_bpp;
-				src_ptr_prev_line+=src_bpp;
-				src_ptr_next_line+=src_bpp;
+				// Row pointers stay fixed; neighbour offsets are calculated from x above.
 			}
 		}
 		return;
