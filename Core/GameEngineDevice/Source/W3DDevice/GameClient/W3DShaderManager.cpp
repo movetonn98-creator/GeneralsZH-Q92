@@ -3177,7 +3177,7 @@ HRESULT W3DShaderManager::LoadAndCreateD3DShader(const char* strFilePath, const 
 		// Diagnostic: validate the complete bytecode read before passing it to D3D8/DXVK.
 		if (dwFileSize == 0 || (dwFileSize % sizeof(DWORD)) != 0)
 		{
-			fprintf(stderr, "[SHADER_DIAG] REJECT file='%s' size=%u (empty or not DWORD-aligned)\\n",
+			fprintf(stderr, "[SHADER_DIAG] REJECT file='%s' size=%u (empty or not DWORD-aligned)\n",
 				normalizedPath.str(), dwFileSize);
 			file->close();
 			return E_FAIL;
@@ -3186,8 +3186,8 @@ HRESULT W3DShaderManager::LoadAndCreateD3DShader(const char* strFilePath, const 
 		DWORD* pShader = new DWORD[dwFileSize / sizeof(DWORD)]();
 		if (!pShader)
 		{
-			fprintf(stderr, "[ASSET_FAIL] Out of memory allocating %u bytes for shader data\\n", dwFileSize);
-			OutputDebugString( "Failed to allocate memory to load shader\\n " );
+			fprintf(stderr, "[ASSET_FAIL] Out of memory allocating %u bytes for shader data\n", dwFileSize);
+			OutputDebugString( "Failed to allocate memory to load shader\n " );
 			file->close();
 			return E_FAIL;
 		}
@@ -3198,18 +3198,18 @@ HRESULT W3DShaderManager::LoadAndCreateD3DShader(const char* strFilePath, const 
 
 		if (bytesRead != (Int)dwFileSize)
 		{
-			fprintf(stderr, "[SHADER_DIAG] REJECT file='%s' expected=%u read=%d\\n",
+			fprintf(stderr, "[SHADER_DIAG] REJECT file='%s' expected=%u read=%d\n",
 				normalizedPath.str(), dwFileSize, bytesRead);
 			delete[] pShader;
 			return E_FAIL;
 		}
 
 		const DWORD dwordCount = dwFileSize / sizeof(DWORD);
-		fprintf(stderr, "[SHADER_DIAG] BYTECODE file='%s' type=%s bytes=%u dwords=%u version=0x%08x\\n",
+		fprintf(stderr, "[SHADER_DIAG] BYTECODE file='%s' type=%s bytes=%u dwords=%u version=0x%08x\n",
 			normalizedPath.str(), shaderTypeStr, dwFileSize, dwordCount, pShader[0]);
 		for (DWORD i = 0; i < dwordCount && i < 8; ++i)
-			fprintf(stderr, "[SHADER_DIAG] DWORD[%u]=0x%08x\\n", i, pShader[i]);
-		fprintf(stderr, "[SHADER_DIAG] END_TOKEN file='%s' value=0x%08x\\n",
+			fprintf(stderr, "[SHADER_DIAG] DWORD[%u]=0x%08x\n", i, pShader[i]);
+		fprintf(stderr, "[SHADER_DIAG] END_TOKEN file='%s' value=0x%08x\n",
 			normalizedPath.str(), pShader[dwordCount - 1]);
 
 		if (ShaderType) // SHADERTYPE_VERTEX
