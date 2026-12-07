@@ -713,3 +713,5 @@ jobs:
         with:
           path: ~/.cache/ccache
           key: ccache-android-${{ env.PRESET }}-${{ github.run_id }}
+
+# Diagnostic build trigger: shader bytecode read/model logging (2026-12-07).
