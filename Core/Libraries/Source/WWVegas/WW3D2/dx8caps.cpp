@@ -818,8 +818,13 @@ void DX8Caps::Check_Maximum_Texture_Support(const D3DCAPS8& caps)
 
 void DX8Caps::Check_Shader_Support(const D3DCAPS8& caps)
 {
+#if defined(__ANDROID__)
+	VertexShaderVersion = 0;
+	PixelShaderVersion = 0;
+#else
 	VertexShaderVersion=caps.VertexShaderVersion;
 	PixelShaderVersion=caps.PixelShaderVersion;
+#endif
 	DXLOG(("Vertex shader version: %d.%d, pixel shader version: %d.%d\r\n",
 		(VertexShaderVersion>>8)&0xff,VertexShaderVersion&0xff,
 		(PixelShaderVersion>>8)&0xff,PixelShaderVersion&0xff));
