@@ -387,7 +387,6 @@ void BitmapHandlerClass::Copy_Image(
 		}
 
 		unsigned dest_bpp=Get_Bytes_Per_Pixel(dest_surface_format);
-		unsigned src_bpp=Get_Bytes_Per_Pixel(src_surface_format);
 
 		// One-to-one copy or scaling?
 		if (dest_surface_width==src_surface_width && dest_surface_height==src_surface_height) {
