@@ -1868,6 +1868,22 @@ bool TextureLoadTaskClass::Load_Uncompressed_Mipmap()
 	unsigned char * src_surface			= (unsigned char*)targa.GetImage();
 	unsigned char * converted_surface	= nullptr;
 
+	// GeneralsX @fix Android port Vulkan/DXVK - Enhanced Mod textures may
+	// arrive with null or invalid surface pointer from DXVK. Validate inputs
+	// before Copy_Image to skip problematic textures instead of crashing.
+	if (!src_surface) {
+		WWDEBUG_SAY(("Copy_Image skipped: null src_surface for %s", Texture->Get_Full_Path().str()));
+		return false;
+	}
+	if (src_width == 0 || src_height == 0) {
+		WWDEBUG_SAY(("Copy_Image skipped: zero source dimensions for %s (%u x %u)", Texture->Get_Full_Path().str(), src_width, src_height));
+		return false;
+	}
+	if (width == 0 || height == 0) {
+		WWDEBUG_SAY(("Copy_Image skipped: zero destination dimensions for %s (%u x %u)", Texture->Get_Full_Path().str(), width, height));
+		return false;
+	}
+
 	// No paletted format allowed when generating mipmaps
 	Vector3 hsv_shift=HSVShift;
 	if (	src_format	== WW3D_FORMAT_A1R5G5B5
