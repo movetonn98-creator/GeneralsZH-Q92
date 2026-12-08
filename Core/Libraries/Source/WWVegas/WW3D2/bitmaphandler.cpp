@@ -20,6 +20,19 @@
 #include "wwdebug.h"
 #include "colorspace.h"
 
+#include <signal.h>
+#include <setjmp.h>
+
+static sigjmp_buf copy_image_jmp_buf;
+static bool copy_image_jmp_active = false;
+
+static void copy_image_segv_handler(int sig, siginfo_t* info, void* context) {
+    if (copy_image_jmp_active) {
+        copy_image_jmp_active = false;
+        siglongjmp(copy_image_jmp_buf, 1);
+    }
+}
+
 void Bitmap_Assert(bool condition)
 {
 	WWASSERT(condition);
@@ -113,6 +126,7 @@ void BitmapHandlerClass::Copy_Image_Generate_Mipmap(
 		unsigned b8g8r8a8_10;
 		unsigned b8g8r8a8_11;
 		for (unsigned x=0;x<width/2;x++,dest_ptr+=dest_bpp*2,src_ptr+=src_bpp*2,mip_ptr+=dest_bpp) {
+			// Read four pixels from the source
 			Read_B8G8R8A8(b8g8r8a8_00,src_ptr,src_format,nullptr,0);
 			Write_B8G8R8A8(dest_ptr,dest_format,b8g8r8a8_00);
 
@@ -129,8 +143,7 @@ void BitmapHandlerClass::Copy_Image_Generate_Mipmap(
 			if (has_hsv_shift) {
 				Recolor(b8g8r8a8,hsv_shift);
 			}
-
-			Write_B8G8R8A8(mip_ptr,dest_format,b8g8r8a8);
+			*mip_ptr++=b8g8r8a8;
 		}
 	}
 }
@@ -169,6 +182,31 @@ void BitmapHandlerClass::Copy_Image(
 	if (!dest_surface || !src_surface) {
 		return;
 	}
+
+	// GeneralsX @fix Android port Vulkan/DXVK - SIGSEGV guard: Enhanced Mod textures
+	// may reference GPU memory inaccessible to CPU via DXVK. Catch SIGSEGV/SIGBUS
+	// and skip the copy instead of crashing.
+	copy_image_jmp_active = true;
+	if (sigsetjmp(copy_image_jmp_buf, 1) != 0) {
+		copy_image_jmp_active = false;
+		WWDEBUG_SAY(("Copy_Image skipped: SIGSEGV on texture access"));
+		return;
+	}
+
+	// RAII guard: в конструкторе ставит sigaction, в деструкторе восстанавливает
+	struct SigactionGuard {
+		struct sigaction old_sa;
+		SigactionGuard() {
+			struct sigaction new_sa;
+			new_sa.sa_sigaction = copy_image_segv_handler;
+			sigemptyset(&new_sa.sa_mask);
+			new_sa.sa_flags = SA_SIGINFO;
+			sigaction(SIGSEGV, &new_sa, &old_sa);
+		}
+		~SigactionGuard() {
+			sigaction(SIGSEGV, &old_sa, nullptr);
+		}
+	} guard;
 
 	// Bumpmap?
 	if (dest_surface_format==WW3D_FORMAT_U8V8 ||
@@ -259,40 +297,134 @@ void BitmapHandlerClass::Copy_Image(
 				src_ptr_next_line+=src_bpp;
 			}
 		}
-		return;
-	}
 
-	bool has_hsv_shift = hsv_shift[0]!=0.0f || hsv_shift[1]!=0.0f || hsv_shift[2]!=0.0f;
-	if (src_surface_format==dest_surface_format && (src_surface_format==WW3D_FORMAT_A8R8G8B8 || src_surface_format==WW3D_FORMAT_X8R8G8B8)) {
+		bool has_hsv_shift = hsv_shift[0]!=0.0f || hsv_shift[1]!=0.0f || hsv_shift[2]!=0.0f;
+		if (src_surface_format==dest_surface_format && (src_surface_format==WW3D_FORMAT_A8R8G8B8 || src_surface_format==WW3D_FORMAT_X8R8G8B8)) {
+			// One-to-one copy or scaling?
+			dest_surface_pitch/=4;
+			src_surface_pitch/=4;
+			if (dest_surface_width==src_surface_width && dest_surface_height==src_surface_height) {
+				// Generate the next mip level while copying the current surface?
+				if (generate_mip_level) {
+					if (dest_surface_width==1) {
+						unsigned b8g8r8a8=*(unsigned*)src_surface;
+						if (has_hsv_shift) Recolor(b8g8r8a8,hsv_shift);
+						*(unsigned*)dest_surface=b8g8r8a8;
+					}
+					else {
+						for (unsigned y=0;y<dest_surface_height/2;++y) {
+							unsigned* dest_ptr=(unsigned*)dest_surface;
+							dest_ptr+=2*y*dest_surface_pitch;
+							unsigned* src_ptr=(unsigned*)src_surface;
+							unsigned* mip_ptr=src_ptr;
+							src_ptr+=y*2*src_surface_pitch;
+							mip_ptr+=y*src_surface_pitch;
+							unsigned b8g8r8a8_00;
+							unsigned b8g8r8a8_01;
+							unsigned b8g8r8a8_10;
+							unsigned b8g8r8a8_11;
+							for (unsigned x=0;x<dest_surface_width/2;x++) {
+								// Read four pixels from the source
+								b8g8r8a8_10=src_ptr[src_surface_pitch];
+								b8g8r8a8_00=*src_ptr++;
+								b8g8r8a8_11=src_ptr[src_surface_pitch];
+								b8g8r8a8_01=*src_ptr++;
+								// Recolor if necessary
+								if (has_hsv_shift) {
+									Recolor(b8g8r8a8_00,hsv_shift);
+									Recolor(b8g8r8a8_01,hsv_shift);
+									Recolor(b8g8r8a8_10,hsv_shift);
+									Recolor(b8g8r8a8_11,hsv_shift);
+								}
+
+								// Write the four pixels to the destination
+								dest_ptr[dest_surface_pitch]=b8g8r8a8_10;
+								*dest_ptr++=b8g8r8a8_00;
+								dest_ptr[dest_surface_pitch]=b8g8r8a8_11;
+								*dest_ptr++=b8g8r8a8_01;
+
+								// Write combined four pixels to the destination mip map level
+								*mip_ptr++=Combine_A8R8G8B8(b8g8r8a8_00,b8g8r8a8_01,b8g8r8a8_10,b8g8r8a8_11);
+							}
+						}
+					}
+				}
+				else {
+					for (unsigned y=0;y<dest_surface_height;++y) {
+						unsigned* dest_ptr=(unsigned*)dest_surface;
+						dest_ptr+=y*dest_surface_pitch;
+						const unsigned* src_ptr=(unsigned*)src_surface;
+						src_ptr+=y*src_surface_pitch;
+
+						if (has_hsv_shift) {
+							for (unsigned x=0;x<dest_surface_width;++x) {
+								unsigned b8g8r8a8=*src_ptr++;
+								Recolor(b8g8r8a8,hsv_shift);
+								*dest_ptr++=b8g8r8a8;
+							}
+						}
+						else {
+							for (unsigned x=0;x<dest_surface_width;++x) {
+								*dest_ptr++=*src_ptr++;
+							}
+						}
+					}
+				}
+			}
+			else {
+				// For now do only point-sampling
+				for (unsigned y=0;y<dest_surface_height;++y) {
+					unsigned* dest_ptr=(unsigned*)dest_surface;
+					dest_ptr+=y*dest_surface_pitch;
+					unsigned src_y=y*src_surface_height/dest_surface_height;
+					const unsigned* src_ptr=(unsigned*)src_surface;
+					src_ptr+=src_y*src_surface_pitch;
+					for (unsigned x=0;x<dest_surface_width;++x) {
+						unsigned src_x=x*src_surface_width/dest_surface_width;
+						unsigned b8g8r8a8=src_ptr[src_x];
+						if (has_hsv_shift) {
+							Recolor(b8g8r8a8,hsv_shift);
+						}
+						*dest_ptr++=b8g8r8a8;
+					}
+				}
+			}
+		}
+
+		unsigned dest_bpp=Get_Bytes_Per_Pixel(dest_surface_format);
+		unsigned src_bpp=Get_Bytes_Per_Pixel(src_surface_format);
+
 		// One-to-one copy or scaling?
-		dest_surface_pitch/=4;
-		src_surface_pitch/=4;
 		if (dest_surface_width==src_surface_width && dest_surface_height==src_surface_height) {
 			// Generate the next mip level while copying the current surface?
 			if (generate_mip_level) {
+				WWASSERT(src_surface_format!=WW3D_FORMAT_P8);	// Paletted textures can't be mipmapped
 				if (dest_surface_width==1) {
-					unsigned b8g8r8a8=*(unsigned*)src_surface;
-					if (has_hsv_shift) Recolor(b8g8r8a8,hsv_shift);
-					*(unsigned*)dest_surface=b8g8r8a8;
+					unsigned char* dest_ptr=dest_surface;
+					unsigned char* src_ptr=src_surface;
+					unsigned b8g8r8a8;
+					Read_B8G8R8A8(b8g8r8a8,src_ptr,src_surface_format,src_palette,src_palette_bpp);
+					if (has_hsv_shift) {
+						Recolor(b8g8r8a8,hsv_shift);
+					}
+					Write_B8G8R8A8(dest_ptr,dest_surface_format,b8g8r8a8);
 				}
 				else {
 					for (unsigned y=0;y<dest_surface_height/2;++y) {
-						unsigned* dest_ptr=(unsigned*)dest_surface;
-						dest_ptr+=2*y*dest_surface_pitch;
-						unsigned* src_ptr=(unsigned*)src_surface;
-						unsigned* mip_ptr=src_ptr;
-						src_ptr+=y*2*src_surface_pitch;
-						mip_ptr+=y*src_surface_pitch;
+						unsigned char* dest_ptr=dest_surface+2*y*dest_surface_pitch;
+						unsigned char* src_ptr=src_surface+y*2*src_surface_pitch;
+						unsigned char* mip_ptr=src_surface+y*src_surface_pitch;
 						unsigned b8g8r8a8_00;
 						unsigned b8g8r8a8_01;
 						unsigned b8g8r8a8_10;
 						unsigned b8g8r8a8_11;
-						for (unsigned x=0;x<dest_surface_width/2;x++) {
+						for (unsigned x=0;x<dest_surface_width/2;x++,dest_ptr+=dest_bpp*2,src_ptr+=src_bpp*2,mip_ptr+=src_bpp) {
 							// Read four pixels from the source
-							b8g8r8a8_10=src_ptr[src_surface_pitch];
-							b8g8r8a8_00=*src_ptr++;
-							b8g8r8a8_11=src_ptr[src_surface_pitch];
-							b8g8r8a8_01=*src_ptr++;
+							Read_B8G8R8A8(b8g8r8a8_00,src_ptr,src_surface_format,src_palette,src_palette_bpp);
+							Read_B8G8R8A8(b8g8r8a8_01,src_ptr+src_bpp,src_surface_format,src_palette,src_palette_bpp);
+							Read_B8G8R8A8(b8g8r8a8_10,src_ptr+src_surface_pitch,src_surface_format,src_palette,src_palette_bpp);
+							Read_B8G8R8A8(b8g8r8a8_11,src_ptr+src_bpp+src_surface_pitch,src_surface_format,src_palette,src_palette_bpp);
+
 							// Recolor if necessary
 							if (has_hsv_shift) {
 								Recolor(b8g8r8a8_00,hsv_shift);
@@ -302,154 +434,60 @@ void BitmapHandlerClass::Copy_Image(
 							}
 
 							// Write the four pixels to the destination
-							dest_ptr[dest_surface_pitch]=b8g8r8a8_10;
-							*dest_ptr++=b8g8r8a8_00;
-							dest_ptr[dest_surface_pitch]=b8g8r8a8_11;
-							*dest_ptr++=b8g8r8a8_01;
+							Write_B8G8R8A8(dest_ptr,dest_surface_format,b8g8r8a8_00);
+							Write_B8G8R8A8(dest_ptr+dest_bpp,dest_surface_format,b8g8r8a8_01);
+							Write_B8G8R8A8(dest_ptr+dest_surface_pitch,dest_surface_format,b8g8r8a8_10);
+							Write_B8G8R8A8(dest_ptr+dest_bpp+dest_surface_pitch,dest_surface_format,b8g8r8a8_11);
 
 							// Write combined four pixels to the destination mip map level
-							*mip_ptr++=Combine_A8R8G8B8(b8g8r8a8_00,b8g8r8a8_01,b8g8r8a8_10,b8g8r8a8_11);
+							unsigned b8g8r8a8=Combine_A8R8G8B8(b8g8r8a8_00,b8g8r8a8_01,b8g8r8a8_10,b8g8r8a8_11);
+							Write_B8G8R8A8(mip_ptr,src_surface_format,b8g8r8a8);
 						}
-					}
-				}
-			}
-			else {
-				for (unsigned y=0;y<dest_surface_height;++y) {
-					unsigned* dest_ptr=(unsigned*)dest_surface;
-					dest_ptr+=y*dest_surface_pitch;
-					const unsigned* src_ptr=(unsigned*)src_surface;
-					src_ptr+=y*src_surface_pitch;
-
-					if (has_hsv_shift) {
-						for (unsigned x=0;x<dest_surface_width;++x) {
-							unsigned b8g8r8a8=*src_ptr++;
-							Recolor(b8g8r8a8,hsv_shift);
-							*dest_ptr++=b8g8r8a8;
-						}
-					}
-					else {
-						for (unsigned x=0;x<dest_surface_width;++x) {
-							*dest_ptr++=*src_ptr++;
-						}
-					}
-				}
-			}
-		}
-		else {
-
-			// For now do only point-sampling
-			for (unsigned y=0;y<dest_surface_height;++y) {
-				unsigned* dest_ptr=(unsigned*)dest_surface;
-				dest_ptr+=y*dest_surface_pitch;
-				unsigned src_y=y*src_surface_height/dest_surface_height;
-				const unsigned* src_ptr=(unsigned*)src_surface;
-				src_ptr+=src_y*src_surface_pitch;
-				for (unsigned x=0;x<dest_surface_width;++x) {
-					unsigned src_x=x*src_surface_width/dest_surface_width;
-					unsigned b8g8r8a8=src_ptr[src_x];
-					if (has_hsv_shift) {
-						Recolor(b8g8r8a8,hsv_shift);
-					}
-					*dest_ptr++=b8g8r8a8;
-				}
-			}
-		}
-		return;
-	}
-
-	unsigned dest_bpp=Get_Bytes_Per_Pixel(dest_surface_format);
-	unsigned src_bpp=Get_Bytes_Per_Pixel(src_surface_format);
-
-	// One-to-one copy or scaling?
-	if (dest_surface_width==src_surface_width && dest_surface_height==src_surface_height) {
-		// Generate the next mip level while copying the current surface?
-		if (generate_mip_level) {
-			WWASSERT(src_surface_format!=WW3D_FORMAT_P8);	// Paletted textures can't be mipmapped
-			if (dest_surface_width==1) {
-				unsigned char* dest_ptr=dest_surface;
-				unsigned char* src_ptr=src_surface;
-				unsigned b8g8r8a8;
-				Read_B8G8R8A8(b8g8r8a8,src_ptr,src_surface_format,src_palette,src_palette_bpp);
-				if (has_hsv_shift) {
-					Recolor(b8g8r8a8,hsv_shift);
-				}
-				Write_B8G8R8A8(dest_ptr,dest_surface_format,b8g8r8a8);
-			}
-			else {
-				for (unsigned y=0;y<dest_surface_height/2;++y) {
-					unsigned char* dest_ptr=dest_surface+2*y*dest_surface_pitch;
-					unsigned char* src_ptr=src_surface+y*2*src_surface_pitch;
-					unsigned char* mip_ptr=src_surface+y*src_surface_pitch;
-					unsigned b8g8r8a8_00;
-					unsigned b8g8r8a8_01;
-					unsigned b8g8r8a8_10;
-					unsigned b8g8r8a8_11;
-					for (unsigned x=0;x<dest_surface_width/2;x++,dest_ptr+=dest_bpp*2,src_ptr+=src_bpp*2,mip_ptr+=src_bpp) {
-						// Read four pixels from the source
-						Read_B8G8R8A8(b8g8r8a8_00,src_ptr,src_surface_format,src_palette,src_palette_bpp);
-						Read_B8G8R8A8(b8g8r8a8_01,src_ptr+src_bpp,src_surface_format,src_palette,src_palette_bpp);
-						Read_B8G8R8A8(b8g8r8a8_10,src_ptr+src_surface_pitch,src_surface_format,src_palette,src_palette_bpp);
-						Read_B8G8R8A8(b8g8r8a8_11,src_ptr+src_bpp+src_surface_pitch,src_surface_format,src_palette,src_palette_bpp);
-
-						// Recolor if necessary
-						if (has_hsv_shift) {
-							Recolor(b8g8r8a8_00,hsv_shift);
-							Recolor(b8g8r8a8_01,hsv_shift);
-							Recolor(b8g8r8a8_10,hsv_shift);
-							Recolor(b8g8r8a8_11,hsv_shift);
-						}
-
-						// Write the four pixels to the destination
-						Write_B8G8R8A8(dest_ptr,dest_surface_format,b8g8r8a8_00);
-						Write_B8G8R8A8(dest_ptr+dest_bpp,dest_surface_format,b8g8r8a8_01);
-						Write_B8G8R8A8(dest_ptr+dest_surface_pitch,dest_surface_format,b8g8r8a8_10);
-						Write_B8G8R8A8(dest_ptr+dest_bpp+dest_surface_pitch,dest_surface_format,b8g8r8a8_11);
-
-						// Write combined four pixels to the destination mip map level
-						unsigned b8g8r8a8=Combine_A8R8G8B8(b8g8r8a8_00,b8g8r8a8_01,b8g8r8a8_10,b8g8r8a8_11);
-						Write_B8G8R8A8(mip_ptr,src_surface_format,b8g8r8a8);
-					}
-				}
-			}
-		}
-		else {
-			for (unsigned y=0;y<dest_surface_height;++y) {
-				unsigned char* dest_ptr=dest_surface+y*dest_surface_pitch;
-				const unsigned char* src_ptr=src_surface+y*src_surface_pitch;
-				if (has_hsv_shift) {
-					for (unsigned x=0;x<dest_surface_width;++x,dest_ptr+=dest_bpp,src_ptr+=src_bpp) {
-						Copy_Pixel(dest_ptr,dest_surface_format,src_ptr,src_surface_format,src_palette,src_palette_bpp,hsv_shift);
 					}
 				}
 				else {
-					for (unsigned x=0;x<dest_surface_width;++x,dest_ptr+=dest_bpp,src_ptr+=src_bpp) {
-						Copy_Pixel(dest_ptr,dest_surface_format,src_ptr,src_surface_format,src_palette,src_palette_bpp);
+					for (unsigned y=0;y<dest_surface_height;++y) {
+						unsigned char* dest_ptr=dest_surface+y*dest_surface_pitch;
+						const unsigned char* src_ptr=src_surface+y*src_surface_pitch;
+						if (has_hsv_shift) {
+							for (unsigned x=0;x<dest_surface_width;++x,dest_ptr+=dest_bpp,src_ptr+=src_bpp) {
+								Copy_Pixel(dest_ptr,dest_surface_format,src_ptr,src_surface_format,src_palette,src_palette_bpp,hsv_shift);
+							}
+						}
+						else {
+							for (unsigned x=0;x<dest_surface_width;++x,dest_ptr+=dest_bpp,src_ptr+=src_bpp) {
+								Copy_Pixel(dest_ptr,dest_surface_format,src_ptr,src_surface_format,src_palette,src_palette_bpp);
+							}
+						}
+					}
+				}
+			}
+			else {
+
+				// For now do only point-sampling
+				for (unsigned y=0;y<dest_surface_height;++y) {
+					unsigned char* dest_ptr=dest_surface+y*dest_surface_pitch;
+					unsigned src_y=y*src_surface_height/dest_surface_height;
+					const unsigned char* src_ptr=src_surface+src_y*src_surface_pitch;
+					if (has_hsv_shift) {
+						for (unsigned x=0;x<dest_surface_width;++x,dest_ptr+=dest_bpp) {
+							unsigned src_x=x*src_surface_width/dest_surface_width;
+							src_x*=src_bpp;
+							Copy_Pixel(dest_ptr,dest_surface_format,src_ptr+src_x,src_surface_format,src_palette,src_palette_bpp,hsv_shift);
+						}
+					}
+					else {
+						for (unsigned x=0;x<dest_surface_width;++x,dest_ptr+=dest_bpp) {
+							unsigned src_x=x*src_surface_width/dest_surface_width;
+							src_x*=src_bpp;
+							Copy_Pixel(dest_ptr,dest_surface_format,src_ptr+src_x,src_surface_format,src_palette,src_palette_bpp);
+						}
 					}
 				}
 			}
 		}
-	}
-	else {
 
-		// For now do only point-sampling
-		for (unsigned y=0;y<dest_surface_height;++y) {
-			unsigned char* dest_ptr=dest_surface+y*dest_surface_pitch;
-			unsigned src_y=y*src_surface_height/dest_surface_height;
-			const unsigned char* src_ptr=src_surface+src_y*src_surface_pitch;
-			if (has_hsv_shift) {
-				for (unsigned x=0;x<dest_surface_width;++x,dest_ptr+=dest_bpp) {
-					unsigned src_x=x*src_surface_width/dest_surface_width;
-					src_x*=src_bpp;
-					Copy_Pixel(dest_ptr,dest_surface_format,src_ptr+src_x,src_surface_format,src_palette,src_palette_bpp,hsv_shift);
-				}
-			}
-			else {
-				for (unsigned x=0;x<dest_surface_width;++x,dest_ptr+=dest_bpp) {
-					unsigned src_x=x*src_surface_width/dest_surface_width;
-					src_x*=src_bpp;
-					Copy_Pixel(dest_ptr,dest_surface_format,src_ptr+src_x,src_surface_format,src_palette,src_palette_bpp);
-				}
-			}
-		}
+		sigaction(SIGSEGV, &old_sa, nullptr);
 	}
+	copy_image_jmp_active = false;
 }
