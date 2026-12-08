@@ -25,7 +25,6 @@
 
 static sigjmp_buf copy_image_jmp_buf;
 static bool copy_image_jmp_active = false;
-static struct sigaction copy_image_old_sa;
 
 static void copy_image_segv_handler(int sig, siginfo_t* info, void* context) {
     if (copy_image_jmp_active) {
@@ -188,10 +187,6 @@ void BitmapHandlerClass::Copy_Image(
 	// GeneralsX @fix Android port Vulkan/DXVK - SIGSEGV guard: Enhanced Mod textures
 	// may reference GPU memory inaccessible to CPU via DXVK. Catch SIGSEGV/SIGBUS
 	// and skip the copy instead of crashing.
-	//
-	// NOTE: We use sigsetjmp/siglongjmp instead of RAII because siglongjmp
-	// bypasses C++ destructors. The SIGSEGV handler is saved/restored manually
-	// to avoid leaving a stale signal handler installed.
 	copy_image_jmp_active = true;
 	if (sigsetjmp(copy_image_jmp_buf, 1) != 0) {
 		copy_image_jmp_active = false;
