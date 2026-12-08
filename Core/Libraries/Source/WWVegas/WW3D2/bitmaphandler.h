@@ -111,20 +111,39 @@ public:
 		const Vector3& hsv_shift=Vector3(0.0f,0.0f,0.0f));
 
 	static void Copy_Image(
-		unsigned char* dest_surface,
-		unsigned dest_surface_width,
-		unsigned dest_surface_height,
-		unsigned dest_surface_pitch,
-		WW3DFormat dest_surface_format,
-		unsigned char* src_surface,
-		unsigned src_surface_width,
-		unsigned src_surface_height,
-		unsigned src_surface_pitch,
-		WW3DFormat src_surface_format,
-		const unsigned char* src_palette,
-		unsigned src_palette_bpp,
-		bool generate_mip_level,
-		const Vector3& hsv_shift=Vector3(0.0f,0.0f,0.0f));
+			unsigned char* dest_surface,
+			unsigned dest_surface_width,
+			unsigned dest_surface_height,
+			unsigned dest_surface_pitch,
+			WW3DFormat dest_surface_format,
+			unsigned char* src_surface,
+			unsigned src_surface_width,
+			unsigned src_surface_height,
+			unsigned src_surface_pitch,
+			WW3DFormat src_surface_format,
+			const unsigned char* src_palette,
+			unsigned src_palette_bpp,
+			bool generate_mip_level,
+			const Vector3& hsv_shift=Vector3(0.0f,0.0f,0.0f));
+
+		// GeneralsX @fix Android port Vulkan/DXVK - SIGSEGV guard: Enhanced Mod textures
+		// may reference GPU memory inaccessible to CPU via DXVK. Catch SIGSEGV/SIGBUS
+		// and skip the copy instead of crashing.
+		static void Copy_Image_Safe(
+			unsigned char* dest_surface,
+			unsigned dest_surface_width,
+			unsigned dest_surface_height,
+			unsigned dest_surface_pitch,
+			WW3DFormat dest_surface_format,
+			unsigned char* src_surface,
+			unsigned src_surface_width,
+			unsigned src_surface_height,
+			unsigned src_surface_pitch,
+			WW3DFormat src_surface_format,
+			const unsigned char* src_palette,
+			unsigned src_palette_bpp,
+			bool generate_mip_level,
+			const Vector3& hsv_shift=Vector3(0.0f,0.0f,0.0f));
 
 };
 
