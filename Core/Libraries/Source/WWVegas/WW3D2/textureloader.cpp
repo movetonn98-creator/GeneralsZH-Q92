@@ -1897,21 +1897,22 @@ bool TextureLoadTaskClass::Load_Uncompressed_Mipmap()
 		converted_surface = new unsigned char[width*height*4];
 		dest_format = Get_Valid_Texture_Format(WW3D_FORMAT_A8R8G8B8, false);
 
+		WWDEBUG_SAY(("Copy_Image convert: %s %ux%u fmt=%u", Texture->Get_Full_Path().str(), width, height, src_format));
 		BitmapHandlerClass::Copy_Image(
-			converted_surface,
-			width,
-			height,
-			width*4,
-			WW3D_FORMAT_A8R8G8B8,	//dest_format,
-			src_surface,
-			src_width,
-			src_height,
-			src_width*src_bpp,
-			src_format,
-			(unsigned char*)targa.GetPalette(),
-			targa.Header.CMapDepth>>3,
-			false,
-			hsv_shift);
+				converted_surface,
+				width,
+				height,
+				width*4,
+				WW3D_FORMAT_A8R8G8B8,	//dest_format,
+				src_surface,
+				src_width,
+				src_height,
+				src_width*src_bpp,
+				src_format,
+				(unsigned char*)targa.GetPalette(),
+				targa.Header.CMapDepth>>3,
+				false,
+				hsv_shift);
 		hsv_shift=Vector3(0.0f,0.0f,0.0f);
 
 		src_surface	= converted_surface;
@@ -1928,21 +1929,22 @@ bool TextureLoadTaskClass::Load_Uncompressed_Mipmap()
 		unsigned char * destination_surface	= new unsigned char[width*height*4];
 		//generate upper mip-levels that will be dropped in final texture
 		for (unsigned int level = 0; level < Reduction; ++level) {
+		WWDEBUG_SAY(("Copy_Image reduction level %u: %s %ux%u fmt=%u", level, Texture->Get_Full_Path().str(), width, height, src_format));
 		BitmapHandlerClass::Copy_Image(
-			(unsigned char *)destination_surface,
-			width,
-			height,
-			src_pitch,
-			Get_Format(),
-			src_surface,
-			src_width,
-			src_height,
-			src_pitch,
-			src_format,
-			nullptr,
-			0,
-			true,
-			hsv_shift);
+				(unsigned char *)destination_surface,
+				width,
+				height,
+				src_pitch,
+				Get_Format(),
+				src_surface,
+				src_width,
+				src_height,
+				src_pitch,
+				src_format,
+				nullptr,
+				0,
+				true,
+				hsv_shift);
 
 			width			>>= 1;
 			height		>>= 1;
@@ -1953,22 +1955,23 @@ bool TextureLoadTaskClass::Load_Uncompressed_Mipmap()
 	}
 
 	for (unsigned int level = 0; level < Get_Mip_Level_Count(); ++level) {
-		WWASSERT(Get_Locked_Surface_Ptr(level));
-		BitmapHandlerClass::Copy_Image(
-			Get_Locked_Surface_Ptr(level),
-			width,
-			height,
-			Get_Locked_Surface_Pitch(level),
-			Get_Format(),
-			src_surface,
-			src_width,
-			src_height,
-			src_pitch,
-			src_format,
-			nullptr,
-			0,
-			true,
-			hsv_shift);
+			WWASSERT(Get_Locked_Surface_Ptr(level));
+			WWDEBUG_SAY(("Copy_Image mip level %u: %s %ux%u fmt=%u", level, Texture->Get_Full_Path().str(), width, height, src_format));
+			BitmapHandlerClass::Copy_Image(
+				Get_Locked_Surface_Ptr(level),
+				width,
+				height,
+				Get_Locked_Surface_Pitch(level),
+				Get_Format(),
+				src_surface,
+				src_width,
+				src_height,
+				src_pitch,
+				src_format,
+				nullptr,
+				0,
+				true,
+				hsv_shift);
 		hsv_shift=Vector3(0.0f,0.0f,0.0f);
 
 		width			>>= 1;
