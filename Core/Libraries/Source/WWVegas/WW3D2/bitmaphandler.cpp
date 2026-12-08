@@ -143,7 +143,8 @@ void BitmapHandlerClass::Copy_Image_Generate_Mipmap(
 			if (has_hsv_shift) {
 				Recolor(b8g8r8a8,hsv_shift);
 			}
-			*mip_ptr++=b8g8r8a8;
+
+			Write_B8G8R8A8(mip_ptr,dest_format,b8g8r8a8);
 		}
 	}
 }
@@ -487,7 +488,6 @@ void BitmapHandlerClass::Copy_Image(
 			}
 		}
 
-		sigaction(SIGSEGV, &old_sa, nullptr);
 	}
 	copy_image_jmp_active = false;
 }
