@@ -487,7 +487,5 @@ void BitmapHandlerClass::Copy_Image(
 				}
 			}
 		}
-
 	}
-	copy_image_jmp_active = false;
 }
