@@ -622,8 +622,7 @@ IDirect3DSurface8* TextureLoader::Load_Surface_Immediate(
 			src_format,
 			(unsigned char*)targa.GetPalette(),
 			targa.Header.CMapDepth>>3,
-			false,
-			hsv_shift);
+			false);
 		src_surface=converted_surface;
 		src_format=WW3D_FORMAT_A8R8G8B8;//dest_format;
 		src_width=width;
