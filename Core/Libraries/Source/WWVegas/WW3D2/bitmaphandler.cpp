@@ -503,7 +503,6 @@ void BitmapHandlerClass::Copy_Image_Safe(
 	new_sa.sa_flags = SA_SIGINFO;
 	sigaction(SIGSEGV, &new_sa, &g_copy_image_old_sa);
 
-	// Original D3D8 wrapper call
 	Copy_Image(
 		dest_surface, dest_surface_width, dest_surface_height, dest_surface_pitch, dest_surface_format,
 		src_surface, src_surface_width, src_surface_height, src_surface_pitch, src_surface_format,
