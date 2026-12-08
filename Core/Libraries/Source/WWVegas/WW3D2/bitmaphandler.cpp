@@ -20,18 +20,20 @@
 #include "wwdebug.h"
 #include "colorspace.h"
 
-#include <signal.h>
-#include <setjmp.h>
+#include <sys/mman.h>
+#include <vector>
 
-static sigjmp_buf copy_image_jmp_buf;
-static bool copy_image_jmp_active = false;
-
-static void copy_image_segv_handler(int sig)
+static bool memory_is_accessible(const void* addr, size_t len)
 {
-    if (copy_image_jmp_active) {
-        copy_image_jmp_active = false;
-        siglongjmp(copy_image_jmp_buf, 1);
+    if (!addr || len == 0) return false;
+    const size_t page_size = 4096;
+    const size_t pages = (len + page_size - 1) / page_size;
+    std::vector<unsigned char> vec(pages);
+    if (mincore(const_cast<void*>(addr), pages * page_size, vec.data()) != 0) return false;
+    for (size_t i = 0; i < pages; ++i) {
+        if (!(vec[i] & 0x01)) return false;
     }
+    return true;
 }
 
 void Bitmap_Assert(bool condition)
@@ -59,7 +61,9 @@ void BitmapHandlerClass::Create_Mipmap_B8G8R8A8(
 			unsigned bgra4=src[src_pitch];
 			unsigned bgra2=*src++;
 			*dest++=Combine_A8R8G8B8(bgra1,bgra2,bgra3,bgra4);
+		}
 	}
+}
 
 void BitmapHandlerClass::Copy_Image_Generate_Mipmap(
 	unsigned width,
@@ -143,7 +147,9 @@ void BitmapHandlerClass::Copy_Image_Generate_Mipmap(
 			}
 
 			Write_B8G8R8A8(mip_ptr,dest_format,b8g8r8a8);
+		}
 	}
+}
 
 // ----------------------------------------------------------------------------
 //
@@ -180,21 +186,12 @@ void BitmapHandlerClass::Copy_Image(
 		return;
 	}
 
-    // GeneralsX @fix Android port Vulkan/DXVK - SIGSEGV guard: Enhanced Mod textures
-    // may reference GPU memory inaccessible to CPU via DXVK. Catch SIGSEGV/SIGBUS
-    // and skip the copy instead of crashing.
-    copy_image_jmp_active = true;
-    if (sigsetjmp(copy_image_jmp_buf, 1) != 0) {
-        copy_image_jmp_active = false;
-        return;
-    }
-    {
-        struct sigaction new_sa, old_sa_segv, old_sa_bus;
-        new_sa.sa_handler = copy_image_segv_handler;
-        sigemptyset(&new_sa.sa_mask);
-        new_sa.sa_flags = 0;
-        sigaction(SIGSEGV, &new_sa, &old_sa_segv);
-        sigaction(SIGBUS, &new_sa, &old_sa_bus);
+	// GeneralsX @fix Android port Vulkan/DXVK - Enhanced Mod textures may
+	// reference GPU memory inaccessible to CPU via DXVK. Validate the source
+	// buffer with mincore() before reading instead of risking SIGSEGV.
+	if (!memory_is_accessible(src_surface, static_cast<size_t>(src_surface_pitch) * src_surface_height)) {
+		return;
+	}
 
 	// Bumpmap?
 	if (dest_surface_format==WW3D_FORMAT_U8V8 ||
@@ -455,12 +452,9 @@ void BitmapHandlerClass::Copy_Image(
 			}
 		}
 	}
+	else {
 
-        sigaction(SIGSEGV, &old_sa_segv, nullptr);
-        sigaction(SIGBUS, &old_sa_bus, nullptr);
-    }
-    copy_image_jmp_active = false;
-}
+		// For now do only point-sampling
 		for (unsigned y=0;y<dest_surface_height;++y) {
 			unsigned char* dest_ptr=dest_surface+y*dest_surface_pitch;
 			unsigned src_y=y*src_surface_height/dest_surface_height;
@@ -479,4 +473,6 @@ void BitmapHandlerClass::Copy_Image(
 					Copy_Pixel(dest_ptr,dest_surface_format,src_ptr+src_x,src_surface_format,src_palette,src_palette_bpp);
 				}
 			}
+		}
 	}
+}
