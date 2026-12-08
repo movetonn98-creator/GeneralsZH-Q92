@@ -20,22 +20,6 @@
 #include "wwdebug.h"
 #include "colorspace.h"
 
-#include <sys/mman.h>
-#include <vector>
-
-static bool memory_is_accessible(const void* addr, size_t len)
-{
-    if (!addr || len == 0) return false;
-    const size_t page_size = 4096;
-    const size_t pages = (len + page_size - 1) / page_size;
-    std::vector<unsigned char> vec(pages);
-    if (mincore(const_cast<void*>(addr), pages * page_size, vec.data()) != 0) return false;
-    for (size_t i = 0; i < pages; ++i) {
-        if (!(vec[i] & 0x01)) return false;
-    }
-    return true;
-}
-
 void Bitmap_Assert(bool condition)
 {
 	WWASSERT(condition);
@@ -183,13 +167,6 @@ void BitmapHandlerClass::Copy_Image(
 	// arrive with null source surface when DXVK/Vulkan can't upload them.
 	// Skip copy instead of crashing with SIGSEGV in Copy_Image.
 	if (!dest_surface || !src_surface) {
-		return;
-	}
-
-	// GeneralsX @fix Android port Vulkan/DXVK - Enhanced Mod textures may
-	// reference GPU memory inaccessible to CPU via DXVK. Validate the source
-	// buffer with mincore() before reading instead of risking SIGSEGV.
-	if (!memory_is_accessible(src_surface, static_cast<size_t>(src_surface_pitch) * src_surface_height)) {
 		return;
 	}
 
