@@ -25,6 +25,7 @@
 
 static sigjmp_buf copy_image_jmp_buf;
 static bool copy_image_jmp_active = false;
+static struct sigaction copy_image_old_sa;
 
 static void copy_image_segv_handler(int sig, siginfo_t* info, void* context) {
     if (copy_image_jmp_active) {
@@ -187,27 +188,25 @@ void BitmapHandlerClass::Copy_Image(
 	// GeneralsX @fix Android port Vulkan/DXVK - SIGSEGV guard: Enhanced Mod textures
 	// may reference GPU memory inaccessible to CPU via DXVK. Catch SIGSEGV/SIGBUS
 	// and skip the copy instead of crashing.
+	//
+	// NOTE: We use sigsetjmp/siglongjmp instead of RAII because siglongjmp
+	// bypasses C++ destructors. The SIGSEGV handler is saved/restored manually
+	// to avoid leaving a stale signal handler installed.
 	copy_image_jmp_active = true;
 	if (sigsetjmp(copy_image_jmp_buf, 1) != 0) {
 		copy_image_jmp_active = false;
+		// Restore the original signal handler before returning
+		sigaction(SIGSEGV, &copy_image_old_sa, nullptr);
 		WWDEBUG_SAY(("Copy_Image skipped: SIGSEGV on texture access"));
 		return;
 	}
 
-	// RAII guard: в конструкторе ставит sigaction, в деструкторе восстанавливает
-	struct SigactionGuard {
-		struct sigaction old_sa;
-		SigactionGuard() {
-			struct sigaction new_sa;
-			new_sa.sa_sigaction = copy_image_segv_handler;
-			sigemptyset(&new_sa.sa_mask);
-			new_sa.sa_flags = SA_SIGINFO;
-			sigaction(SIGSEGV, &new_sa, &old_sa);
-		}
-		~SigactionGuard() {
-			sigaction(SIGSEGV, &old_sa, nullptr);
-		}
-	} guard;
+	// Save current signal handler and install our own
+	struct sigaction new_sa;
+	new_sa.sa_sigaction = copy_image_segv_handler;
+	sigemptyset(&new_sa.sa_mask);
+	new_sa.sa_flags = SA_SIGINFO;
+	sigaction(SIGSEGV, &new_sa, &copy_image_old_sa);
 
 	// Bumpmap?
 	if (dest_surface_format==WW3D_FORMAT_U8V8 ||
@@ -487,5 +486,9 @@ void BitmapHandlerClass::Copy_Image(
 				}
 			}
 		}
+
+		// Restore the original signal handler before returning
+		sigaction(SIGSEGV, &copy_image_old_sa, nullptr);
+		copy_image_jmp_active = false;
 	}
 }
