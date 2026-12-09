@@ -150,6 +150,10 @@ grep -Fq "libSDL3.so" <<< "${DXVK_D3D9_STRINGS}" || {
     echo "ERROR: DXVK D3D9 does not contain the Android SDL3 runtime soname."
     exit 1
 }
+grep -Fq "libvulkad.so" <<< "${DXVK_D3D9_STRINGS}" || {
+    echo "ERROR: DXVK D3D9 does not select the preflighted Turnip shim."
+    exit 1
+}
 D3D8_SYMBOLS="$("${READELF}" --dyn-syms -W "${BUILD_DIR}/libdxvk_d3d8.so")"
 grep -Fq "Direct3DCreate8" <<< "${D3D8_SYMBOLS}" || {
     echo "ERROR: D3D8 bridge does not export Direct3DCreate8."
