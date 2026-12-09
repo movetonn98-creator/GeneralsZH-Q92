@@ -292,7 +292,18 @@ elseif(ANDROID)
     message(FATAL_ERROR "Android DXVK requires the local fork submodule. Run: git submodule update --init references/fbraz3-dxvk")
   endif()
   set(DXVK_SOURCE_DIR "${DXVK_LOCAL_FORK_DIR}")
-  message(STATUS "DXVK Android build: using local fork source at ${DXVK_SOURCE_DIR}")
+  set(DXVK_EXPECTED_SOURCE_COMMIT "6f3a758f7982fc51a5ddd41f316aef13c6dd1285")
+  execute_process(
+    COMMAND git -C "${DXVK_SOURCE_DIR}" rev-parse HEAD
+    OUTPUT_VARIABLE DXVK_ACTUAL_SOURCE_COMMIT
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE DXVK_GIT_RESULT)
+  if(NOT DXVK_GIT_RESULT EQUAL 0 OR NOT DXVK_ACTUAL_SOURCE_COMMIT STREQUAL DXVK_EXPECTED_SOURCE_COMMIT)
+    message(FATAL_ERROR
+      "Android DXVK source mismatch: expected ${DXVK_EXPECTED_SOURCE_COMMIT}, got ${DXVK_ACTUAL_SOURCE_COMMIT}. "
+      "Update the references/fbraz3-dxvk gitlink deliberately before building.")
+  endif()
+  message(STATUS "DXVK Android build: verified source commit ${DXVK_ACTUAL_SOURCE_COMMIT}")
 
   # DXVK's own nested submodules must be present: SPIRV-Headers and
   # Vulkan-Headers (meson aborts with "Missing SPIRV-Headers" otherwise; on
