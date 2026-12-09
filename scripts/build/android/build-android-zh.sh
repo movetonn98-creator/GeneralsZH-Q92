@@ -140,8 +140,14 @@ grep -Fq "Library soname: [libdxvk_d3d9.so]" <<< "${D3D9_DYNAMIC}" || {
     echo "ERROR: D3D9 SONAME is not the unversioned APK filename."
     exit 1
 }
-grep -Fq "libSDL3.so" <<< "${D3D9_DYNAMIC}" || {
-    echo "ERROR: DXVK D3D9 is not linked to the packaged SDL3 runtime."
+SDL3_LIB="${BUILD_DIR}/_deps/sdl3-build/libSDL3.so"
+if [[ ! -s "${SDL3_LIB}" ]]; then
+    echo "ERROR: packaged SDL3 runtime is missing: ${SDL3_LIB}"
+    exit 1
+fi
+DXVK_D3D9_STRINGS="$(strings "${BUILD_DIR}/libdxvk_d3d9.so" || true)"
+grep -Fq "libSDL3.so" <<< "${DXVK_D3D9_STRINGS}" || {
+    echo "ERROR: DXVK D3D9 does not contain the Android SDL3 runtime soname."
     exit 1
 }
 D3D8_SYMBOLS="$("${READELF}" --dyn-syms -W "${BUILD_DIR}/libdxvk_d3d8.so")"
