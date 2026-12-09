@@ -422,6 +422,8 @@ jobs:
           DXVK_D3D9_STRINGS="$(strings "${PRESET_DIR}/libdxvk_d3d9.so")"
           grep -Fq "libSDL3.so" <<<"$DXVK_D3D9_STRINGS" || {
             echo "::error::DXVK D3D9 does not contain the Android SDL3 runtime soname"; exit 1; }
+          grep -Fq "libvulkad.so" <<<"$DXVK_D3D9_STRINGS" || {
+            echo "::error::DXVK D3D9 does not select the preflighted Turnip shim"; exit 1; }
           grep -Fq "libdxvk_d3d9.so" <<<"$D3D8_DYNAMIC" || {
             echo "::error::D3D8 bridge is not linked to the packaged D3D9 soname"; exit 1; }
           echo "Artifacts verified: AArch64 engine + DXVK 2.7.1 source libraries + Android SONAME/SDL3/Turnip integration"
