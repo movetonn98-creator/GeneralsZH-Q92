@@ -329,6 +329,7 @@ elseif(ANDROID)
   # this Q92 build's preflighted Turnip loader shim.
   set(DXVK_PATCH_NAMES
     dxvk-2.7.1-android.patch
+    dxvk-2.7.1-android-presenter.patch
     dxvk-2.7.1-arm-refcount-order.patch
     dxvk-2.7.1-resource-pool-locking.patch
     dxvk-2.7.1-sparse-null-page.patch
