@@ -280,7 +280,19 @@ jobs:
         run: |
           set -euo pipefail
           bash -n scripts/build/android/fetch-turnip.sh
+          bash -n scripts/build/android/build-android-zh.sh
           bash -n scripts/build/android/package-android-zh.sh
+          EXPECTED_DXVK="6f3a758f7982fc51a5ddd41f316aef13c6dd1285"
+          ACTUAL_DXVK="$(git -C references/fbraz3-dxvk rev-parse HEAD)"
+          [ "${ACTUAL_DXVK}" = "${EXPECTED_DXVK}" ] || {
+            echo "::error::DXVK submodule mismatch: expected ${EXPECTED_DXVK}, got ${ACTUAL_DXVK}"; exit 1; }
+          for patch in \
+            dxvk-2.7.1-android.patch \
+            dxvk-2.7.1-arm-refcount-order.patch \
+            dxvk-2.7.1-resource-pool-locking.patch \
+            dxvk-2.7.1-sparse-null-page.patch; do
+            git -C references/fbraz3-dxvk apply --check "${GITHUB_WORKSPACE}/Patches/${patch}"
+          done
           # The namespace shim is self-contained; catch stale runtime/build dependencies.
           if grep -R -n -E '(^|[[:space:]])(adrenotools|bytehook)([[:space:]]|$)' \
               --include='CMakeLists.txt' --include='*.cmake' .; then
