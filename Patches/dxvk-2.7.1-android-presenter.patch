@@ -19,7 +19,7 @@ diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
 @@ -263,1 +263,1 @@
 -    if (status != VK_SUCCESS) {
 +    if (status != VK_SUCCESS && status != VK_SUBOPTIMAL_KHR) {
-@@ -597,6 +597,11 @@
+@@ -597,6 +597,12 @@
      if (status) {
        Logger::err(str::format("Presenter: Failed to get surface capabilities: ", status));
        return status;
@@ -32,10 +32,10 @@ diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
 +      (supportedTransforms & identityTransform) ? identityTransform : surfaceTransform;
 +
      // Select image extent based on current surface capabilities, and return
-@@ -736,1 +741,1 @@
+@@ -736,1 +742,1 @@
 -    swapInfo.preTransform           = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
 +    swapInfo.preTransform           = preTransform;
-@@ -766,2 +771,4 @@
+@@ -766,2 +772,4 @@
        "\n  Buffer size:  ", swapInfo.imageExtent.width, "x", swapInfo.imageExtent.height,
 +      "\n  Surface transform: ", surfaceTransform, " (supported: ", supportedTransforms, ")",
 +      "\n  Pre-transform: ", swapInfo.preTransform,
