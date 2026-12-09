@@ -159,8 +159,8 @@ tasks.register("checkStagedDxvk") {
                 }
             }
             boolean validElf = (header[0] & 0xff) == 0x7f &&
-                header[1] == (byte) 'E' && header[2] == (byte) 'L' &&
-                header[3] == (byte) 'F' && (header[4] & 0xff) == 2 &&
+                (header[1] & 0xff) == 0x45 && (header[2] & 0xff) == 0x4c &&
+                (header[3] & 0xff) == 0x46 && (header[4] & 0xff) == 2 &&
                 (header[5] & 0xff) == 1 &&
                 (header[18] & 0xff) == 0xb7 && (header[19] & 0xff) == 0x00
             if (!validElf) {
