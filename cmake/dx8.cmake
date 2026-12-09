@@ -265,12 +265,12 @@ Cflags: -I\${includedir}
   message(STATUS "DXVK d3d8 library:     ${DXVK_D3D8_LIB}")
 
 elseif(ANDROID)
-  # Android: Build DXVK 2.6 from source using Meson + the NDK clang cross toolchain.
+  # Android: Build DXVK 2.7.1 from source using Meson + the NDK clang cross toolchain.
   # GeneralsX @build Android port 06/07/2026
   # Unlike iOS there is no MoltenVK layer: Android speaks Vulkan natively, so the
-  # chain is D3D8 -> DXVK -> Vulkan -> vendor driver (Adreno/Mali). DXVK's loader
-  # already tries "libvulkan.so" first on non-Apple Unix, which is exactly the
-  # system Vulkan loader every Vulkan-capable Android device ships.
+  # chain is D3D8 -> DXVK -> Vulkan -> the Q92 Turnip shim -> Mesa Turnip.
+  # The Android patch selects libvulkad.so after the launcher preflights its
+  # linker namespace and HAL interposer.
   find_program(MESON_EXECUTABLE meson)
   find_program(NINJA_EXECUTABLE ninja)
 
@@ -461,8 +461,6 @@ Cflags: -I\${includedir}
     OUTPUT  "${CMAKE_BINARY_DIR}/libdxvk_d3d9.so"
             "${CMAKE_BINARY_DIR}/libdxvk_d3d8.so"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}"
-    COMMAND bash -c "cd ${DXVK_BUILD_DIR}/src/d3d9 && cp -f libdxvk_d3d9.so.* libdxvk_d3d9.so 2>/dev/null || cp -f libdxvk_d3d9.so libdxvk_d3d9.so"
-    COMMAND bash -c "cd ${DXVK_BUILD_DIR}/src/d3d8 && cp -f libdxvk_d3d8.so.* libdxvk_d3d8.so 2>/dev/null || cp -f libdxvk_d3d8.so libdxvk_d3d8.so"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
               ${DXVK_D3D9_LIB} "${CMAKE_BINARY_DIR}/libdxvk_d3d9.so"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
