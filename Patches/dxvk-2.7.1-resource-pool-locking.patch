@@ -1,0 +1,34 @@
+# DXVK 2.7.1 resource allocation pool locking
+# Rebased against generalsx-project/dxvk@6f3a758f7982fc51a5ddd41f316aef13c6dd1285.
+# These sparse/import paths mutate the shared allocation pool outside m_mutex.
+diff --git a/src/dxvk/dxvk_memory.cpp b/src/dxvk/dxvk_memory.cpp
+--- a/src/dxvk/dxvk_memory.cpp
++++ b/src/dxvk/dxvk_memory.cpp
+@@ -1052,7 +1052,10 @@
+     } else {
++      std::lock_guard<dxvk::mutex> lock(m_mutex);
+       allocation = createAllocation(
+         new DxvkSparsePageTable(m_device, createInfo, buffer),
+         allocationInfo);
+@@ -1210,7 +1213,10 @@
+       } else {
+         // Just need a page table, but no memory
++        std::lock_guard<dxvk::mutex> lock(m_mutex);
+         allocation = createAllocation(pageTable.release(), allocationInfo);
+       }
+@@ -1285,7 +1291,10 @@
+     const VkBufferImportInfo&         importInfo) {
+-    Rc<DxvkResourceAllocation> allocation = m_allocationPool.create(this, nullptr);
++    Rc<DxvkResourceAllocation> allocation;
++    {
++      std::lock_guard<dxvk::mutex> lock(m_mutex);
++      allocation = m_allocationPool.create(this, nullptr);
++    }
+@@ -1304,7 +1313,10 @@
+           VkImage                     imageHandle) {
+-    Rc<DxvkResourceAllocation> allocation = m_allocationPool.create(this, nullptr);
++    Rc<DxvkResourceAllocation> allocation;
++    {
++      std::lock_guard<dxvk::mutex> lock(m_mutex);
++      allocation = m_allocationPool.create(this, nullptr);
++    }
