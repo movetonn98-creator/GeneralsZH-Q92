@@ -288,6 +288,7 @@ jobs:
             echo "::error::DXVK submodule mismatch: expected ${EXPECTED_DXVK}, got ${ACTUAL_DXVK}"; exit 1; }
           for patch in \
             dxvk-2.7.1-android.patch \
+            dxvk-2.7.1-android-presenter.patch \
             dxvk-2.7.1-arm-refcount-order.patch \
             dxvk-2.7.1-resource-pool-locking.patch \
             dxvk-2.7.1-sparse-null-page.patch; do
