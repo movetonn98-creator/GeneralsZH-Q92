@@ -17,7 +17,7 @@ diff --git a/src/dxvk/dxvk_memory.cpp b/src/dxvk/dxvk_memory.cpp
          allocation = createAllocation(pageTable.release(), allocationInfo);
        }
 @@ -1285,7 +1291,10 @@
-     const VkBufferImportInfo&         importInfo) {
+     const DxvkBufferImportInfo&       importInfo) {
 -    Rc<DxvkResourceAllocation> allocation = m_allocationPool.create(this, nullptr);
 +    Rc<DxvkResourceAllocation> allocation;
 +    {
