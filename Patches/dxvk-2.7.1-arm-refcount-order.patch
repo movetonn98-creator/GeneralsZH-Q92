@@ -25,7 +25,7 @@ diff --git a/src/dxvk/dxvk_gpu_event.h b/src/dxvk/dxvk_gpu_event.h
 -      m_refs.fetch_add(1u, std::memory_order_acquire);
 +      m_refs.fetch_add(1u, std::memory_order_relaxed);
      }
-@@ -44,3 +44,6 @@
+@@ -44,4 +44,6 @@
      force_inline void decRef() {
 -      if (m_refs.fetch_sub(1u, std::memory_order_release) == 1u)
 +      if (m_refs.fetch_sub(1u, std::memory_order_release) == 1u) {
@@ -38,7 +38,7 @@ diff --git a/src/dxvk/dxvk_gpu_event.h b/src/dxvk/dxvk_gpu_event.h
 -      m_refCount.fetch_add(1u, std::memory_order_acquire);
 +      m_refCount.fetch_add(1u, std::memory_order_relaxed);
      }
-@@ -98,3 +98,6 @@
+@@ -98,4 +98,6 @@
      force_inline void decRef() {
 -      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u)
 +      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u) {
@@ -54,7 +54,7 @@ diff --git a/src/dxvk/dxvk_gpu_query.h b/src/dxvk/dxvk_gpu_query.h
 -      m_refCount.fetch_add(1u, std::memory_order_acquire);
 +      m_refCount.fetch_add(1u, std::memory_order_relaxed);
      }
-@@ -110,3 +110,6 @@
+@@ -110,4 +110,6 @@
      force_inline void decRef() {
 -      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u)
 +      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u) {
@@ -67,7 +67,7 @@ diff --git a/src/dxvk/dxvk_gpu_query.h b/src/dxvk/dxvk_gpu_query.h
 -      m_refCount.fetch_add(1u, std::memory_order_acquire);
 +      m_refCount.fetch_add(1u, std::memory_order_relaxed);
      }
-@@ -173,3 +173,6 @@
+@@ -173,4 +173,6 @@
      force_inline void decRef() {
 -      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u)
 +      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u) {
@@ -83,7 +83,7 @@ diff --git a/src/dxvk/dxvk_latency.h b/src/dxvk/dxvk_latency.h
 -      m_refCount.fetch_add(1, std::memory_order_acquire);
 +      m_refCount.fetch_add(1, std::memory_order_relaxed);
      }
-@@ -76,3 +76,6 @@
+@@ -76,4 +76,6 @@
      void decRef() {
 -      if (m_refCount.fetch_sub(1, std::memory_order_release) == 1u)
 +      if (m_refCount.fetch_sub(1, std::memory_order_release) == 1u) {
@@ -99,7 +99,7 @@ diff --git a/src/dxvk/dxvk_sampler.h b/src/dxvk/dxvk_sampler.h
 -      m_refCount.fetch_add(1u, std::memory_order_acquire);
 +      m_refCount.fetch_add(1u, std::memory_order_relaxed);
      }
-@@ -179,3 +179,6 @@
+@@ -179,4 +179,6 @@
      force_inline void decRef() {
 -      if (m_refCount.fetch_sub(1u, std::memory_order_relaxed) == 1u)
 +      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u) {
