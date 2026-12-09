@@ -40,6 +40,7 @@ Files inspected: `src/vulkan/vulkan_loader.cpp`, superproject `Patches/dxvk-andr
 - This project has a custom `libvulkad.so` shim and a dedicated linker-namespace/HAL interposer. The existing patch's intent is therefore project-specific, not a general Android requirement.
 - The old patch context must be rebased to 2.7.1. Before applying it, confirm the APK stages the shim and initializes its linker namespace/interposer before DXVK constructs its Vulkan loader.
 - Do not replace the system loader path globally or assume `libvulkad.so` exists on other Android devices/build variants.
+- The Q92 launch path is ordered correctly in `Core/Main/SDL3Main.cpp`: it checks for a preloaded vendor Vulkan HAL, calls `TryLoadTurnipVulkanShim()` and verifies `q92_turnip_shim_status()`, then calls `SDL_Vulkan_LoadLibrary("libvulkad.so")`. DXVK is loaded later, so its own `LoadLibraryA("libvulkad.so")` sees the already-preflighted shim.
 
 ## Correctness and concurrency candidates
 
@@ -111,5 +112,5 @@ Files changed: `cmake/dx8.cmake`, `scripts/build/android/build-android-zh.sh`, `
 
 - The patch files' unified-diff hunk counts were checked, and their target code was compared against the candidate source. A real `git apply --check` against a local checkout has not yet been run in this environment.
 - No Android compilation or GitHub Actions run has been started. The first Actions run should happen only after the patch application and workflow/static checks are confirmed.
-- The runtime loader still needs a device test to confirm the preflighted `libvulkad.so` path works in the exact Q92 launch sequence.
+- The loader's static initialization order is now verified against `SDL3Main.cpp`; an on-device test is still required to confirm the packaged shim, linker namespace, and DXVK loader cooperate at runtime.
 - D3D9 per-call tracing remains a separate diagnostics task; `DXVK_LOG_LEVEL=trace` alone does not trace every D3D9 API call.
