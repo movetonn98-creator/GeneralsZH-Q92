@@ -609,7 +609,7 @@ elseif(ANDROID)
   # increment / release-only-decrement-with-no-fence bug entirely. Same fix
   # as always: relaxed increment, release decrement, explicit acquire fence
   # before delete on the thread that observes the count reach zero.
-  foreach(DXVK_PATCH_NAME dxvk-android.patch dxvk-android-turnip-loader.patch dxvk-vulkan11-adaptive.patch dxvk-resource-refcount-memory-order.patch dxvk-mali-clip-distance.patch dxvk-mali-g76-robustness2-optional.patch dxvk-android-missing-fallback-extensions.patch dxvk-mali-g76-legacy-barrier-fallback.patch dxvk-mali-g76-semaphore-fn-fallback.patch dxvk-mali-g76-4444-format.patch dxvk-mali-g76-copy-commands2.patch dxvk-mali-g76-legacy-copy-fallback.patch dxvk-mali-g76-legacy-render-pass.patch dxvk-mali-g76-composite-alpha.patch dxvk-mali-g76-vertex-buffer-stride-fallback.patch dxvk-mali-g76-extended-dynamic-state.patch dxvk-mali-g76-dynamic-state-fallback.patch dxvk-mali-g76-demote-to-helper-fallback.patch dxvk-mali-g76-null-descriptor-fallback.patch dxvk-mali-g76-swapchain-blitter-legacy-renderpass.patch dxvk-mali-g76-blitter-pipeline-legacy-renderpass.patch dxvk-mali-g76-blitter-null-descriptor-fallback.patch dxvk-mali-g76-format-properties3-fallback.patch dxvk-mali-g76-hud-image-legacy-renderpass.patch dxvk-mali-g76-hud-stderr-log.patch dxvk-composite-alpha-log.patch dxvk-android-force-opaque-alpha.patch dxvk-refcount-memory-order-audit.patch dxvk-gpu-event-second-class-refcount-memory-order.patch dxvk-resource-pool-locking.patch dxvk-android-suboptimal-present-transform.patch)
+  foreach(DXVK_PATCH_NAME dxvk-android-turnip-loader.patch dxvk-vulkan11-adaptive.patch dxvk-resource-refcount-memory-order.patch dxvk-mali-clip-distance.patch dxvk-mali-g76-robustness2-optional.patch dxvk-android-missing-fallback-extensions.patch dxvk-mali-g76-legacy-barrier-fallback.patch dxvk-mali-g76-semaphore-fn-fallback.patch dxvk-mali-g76-4444-format.patch dxvk-mali-g76-copy-commands2.patch dxvk-mali-g76-legacy-copy-fallback.patch dxvk-mali-g76-legacy-render-pass.patch dxvk-mali-g76-composite-alpha.patch dxvk-mali-g76-vertex-buffer-stride-fallback.patch dxvk-mali-g76-extended-dynamic-state.patch dxvk-mali-g76-dynamic-state-fallback.patch dxvk-mali-g76-demote-to-helper-fallback.patch dxvk-mali-g76-null-descriptor-fallback.patch dxvk-mali-g76-swapchain-blitter-legacy-renderpass.patch dxvk-mali-g76-blitter-pipeline-legacy-renderpass.patch dxvk-mali-g76-blitter-null-descriptor-fallback.patch dxvk-mali-g76-format-properties3-fallback.patch dxvk-mali-g76-hud-image-legacy-renderpass.patch dxvk-mali-g76-hud-stderr-log.patch dxvk-composite-alpha-log.patch dxvk-android-force-opaque-alpha.patch dxvk-refcount-memory-order-audit.patch dxvk-gpu-event-second-class-refcount-memory-order.patch dxvk-resource-pool-locking.patch dxvk-android-suboptimal-present-transform.patch)
     execute_process(
       COMMAND git -C "${DXVK_LOCAL_FORK_DIR}" apply --reverse --check "${CMAKE_SOURCE_DIR}/Patches/${DXVK_PATCH_NAME}"
       RESULT_VARIABLE DXVK_PATCH_ALREADY_APPLIED
@@ -756,15 +756,20 @@ Cflags: -I\${includedir}
 
   # Copy libdxvk_d3d8 + libdxvk_d3d9 to the build dir root, where the packaging
   # script picks them up as jniLibs. d3d8 links d3d9 via DT_NEEDED, both ship.
+  # DXVK 2.7+ meson emits versioned libdxvk_d3d8.so.0.20600 + symlinks;
+  # Android APK/jniLibs cannot carry symlinks, so we resolve to unversioned .so.
   add_custom_command(
     OUTPUT  "${CMAKE_BINARY_DIR}/libdxvk_d3d9.so"
             "${CMAKE_BINARY_DIR}/libdxvk_d3d8.so"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}"
+    COMMAND bash -c "cd ${DXVK_BUILD_DIR}/src/d3d9 && cp -f libdxvk_d3d9.so.* libdxvk_d3d9.so 2>/dev/null || cp -f libdxvk_d3d9.so libdxvk_d3d9.so"
+    COMMAND bash -c "cd ${DXVK_BUILD_DIR}/src/d3d8 && cp -f libdxvk_d3d8.so.* libdxvk_d3d8.so 2>/dev/null || cp -f libdxvk_d3d8.so libdxvk_d3d8.so"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
               ${DXVK_D3D9_LIB} "${CMAKE_BINARY_DIR}/libdxvk_d3d9.so"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
               ${DXVK_D3D8_LIB} "${CMAKE_BINARY_DIR}/libdxvk_d3d8.so"
     DEPENDS dxvk_android_build ${DXVK_D3D9_LIB} ${DXVK_D3D8_LIB}
-    COMMENT "Installing libdxvk_d3d8 + libdxvk_d3d9 to build directory"
+    COMMENT "Installing libdxvk_d3d8 + libdxvk_d3d9 to build directory (unversioned for Android)"
   )
   add_custom_target(dxvk_d3d8_install ALL
     DEPENDS "${CMAKE_BINARY_DIR}/libdxvk_d3d8.so"

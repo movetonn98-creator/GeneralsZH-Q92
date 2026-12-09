@@ -610,20 +610,20 @@ IDirect3DSurface8* TextureLoader::Load_Surface_Immediate(
 		converted_surface=W3DNEWARRAY unsigned char[width*height*4];
 		dest_format=Get_Valid_Texture_Format(WW3D_FORMAT_A8R8G8B8,false);
 		BitmapHandlerClass::Copy_Image_Safe(
-			converted_surface,
-			width,
-			height,
-			width*4,
-			WW3D_FORMAT_A8R8G8B8,//dest_format,
-			src_surface,
-			src_width,
-			src_height,
-			src_width*src_bpp,
-			src_format,
-			(unsigned char*)targa.GetPalette(),
-			targa.Header.CMapDepth>>3,
-			false,
-			hsv_shift);
+				converted_surface,
+				width,
+				height,
+				width*4,
+				WW3D_FORMAT_A8R8G8B8,//dest_format,
+				src_surface,
+				src_width,
+				src_height,
+				src_width*src_bpp,
+				src_format,
+				(unsigned char*)targa.GetPalette(),
+				targa.Header.CMapDepth>>3,
+				false,
+				Vector3(0.0f, 0.0f, 0.0f));
 		src_surface=converted_surface;
 		src_format=WW3D_FORMAT_A8R8G8B8;//dest_format;
 		src_width=width;
