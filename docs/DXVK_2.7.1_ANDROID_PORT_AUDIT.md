@@ -86,3 +86,14 @@ The old Android suboptimal/present-transform patch needs a fresh comparison agai
 7. Run static patch/apply checks, then one Android Actions build. Do not move the DXVK gitlink before the patch stack and packaging checks pass.
 
 No source patches were applied to the DXVK submodule in this audit step. No workflow was started.
+
+
+## Newly found build-pipeline blockers
+
+Files inspected: `cmake/dx8.cmake`, `scripts/build/android/build-android-zh.sh`, `scripts/build/android/stage-dxvk-native-1.9.2b.sh`, `scripts/build/android/package-android-zh.sh`.
+
+1. **The current Android build does not ship the DXVK it just compiled.** After `cmake --build`, `build-android-zh.sh` unconditionally runs `stage-dxvk-native-1.9.2b.sh`, whose purpose is to replace the build-tree `libdxvk_d3d8.so` and `libdxvk_d3d9.so` with the donor DXVK Native 1.9.2b pair. The verification immediately afterward explicitly requires the string `DXVK v1.9.2`. Therefore a successful build on this branch would still package 1.9.2b, not 2.7.1. This staging step and its version assertions must be replaced before a meaningful 2.7.1 device test.
+2. **The Android CMake patch loop does not apply the base Android patch or the Turnip-loader patch.** The explanatory comments mention `dxvk-android.patch` and `dxvk-ios.patch`, but the actual `foreach(DXVK_PATCH_NAME ...)` list begins with `dxvk-vulkan11-adaptive.patch` and contains neither `dxvk-android.patch` nor `dxvk-android-turnip-loader.patch`. There is no `git apply` invocation for either elsewhere in the Android block. The old 1.9.2b donor staging currently masks this missing integration.
+3. **The packaging script already expects the custom Turnip shim.** `package-android-zh.sh` stages `turnip-shim/libvulkad.so`, `libhook_impl.so`, and `libmain_hook.so`, plus the Mesa `libvulkan_freedreno.so` driver. The DXVK 2.7.1 loader patch must be wired into the actual patch application sequence and checked against this exact packaging/initialization flow.
+
+These are release-blocking integration defects, not DXVK source-code defects. The next implementation work must first make the build output and staged APK use the same freshly built DXVK 2.7.1 libraries, then apply the Android soname/SDL3 and project Turnip-loader changes to the actual submodule source. Only then is it useful to spend CI time on runtime compatibility fixes.
