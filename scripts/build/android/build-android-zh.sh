@@ -86,11 +86,10 @@ echo "==> Building z_generals (libmain.so) + Turnip Vulkan shim"
 # another because of it. One touch is cheaper than that ambiguity.
 touch "${PROJECT_ROOT}/GeneralsMD/Code/Main/AndroidCrashHandler.cpp"
 
-cmake --build "${BUILD_DIR}" --target z_generals q92_turnip_vulkan_shim
+cmake --build "${BUILD_DIR}" --target z_generals q92_turnip_vulkan_shim dxvk_d3d8_install
 
-# Replace the build-tree DXVK 2.6 outputs with the pinned, verified 1.9.2b
-# D3D8 bridge + D3D9 runtime pair used by the ENCHANCE APK.
-bash "${SCRIPT_DIR}/stage-dxvk-native-1.9.2b.sh" "${BUILD_DIR}"
+# DXVK is built from the pinned local submodule and copied into BUILD_DIR by
+# cmake/dx8.cmake. Never replace these outputs with a donor APK's libraries.
 
 # --- artifact verification ---------------------------------------------------
 # Silent fallbacks all exit 0; check what actually got built.
@@ -124,13 +123,25 @@ for lib in libvulkad.so libhook_impl.so libmain_hook.so; do
         exit 1
     fi
 done
-DXVK_D3D9_STRINGS="$(strings "${BUILD_DIR}/libdxvk_d3d9.so" || true)"
-grep -Fq "DXVK v1.9.2" <<< "${DXVK_D3D9_STRINGS}" || {
-    echo "ERROR: staged D3D9 runtime is not DXVK Native 1.9.2b."
+for lib in libdxvk_d3d8.so libdxvk_d3d9.so; do
+    HEADER="$("${READELF}" -h "${BUILD_DIR}/${lib}")"
+    grep -q "AArch64" <<< "${HEADER}" || {
+        echo "ERROR: ${lib} is not an AArch64 Android ELF."
+        exit 1
+    }
+done
+D3D8_DYNAMIC="$("${READELF}" -d "${BUILD_DIR}/libdxvk_d3d8.so")"
+D3D9_DYNAMIC="$("${READELF}" -d "${BUILD_DIR}/libdxvk_d3d9.so")"
+grep -Fq "Library soname: [libdxvk_d3d8.so]" <<< "${D3D8_DYNAMIC}" || {
+    echo "ERROR: D3D8 SONAME is not the unversioned APK filename."
     exit 1
 }
-grep -Fq "SDL3 WSI" <<< "${DXVK_D3D9_STRINGS}" || {
-    echo "ERROR: staged DXVK Native runtime lacks the SDL3 WSI."
+grep -Fq "Library soname: [libdxvk_d3d9.so]" <<< "${D3D9_DYNAMIC}" || {
+    echo "ERROR: D3D9 SONAME is not the unversioned APK filename."
+    exit 1
+}
+grep -Fq "libSDL3.so" <<< "${D3D9_DYNAMIC}" || {
+    echo "ERROR: DXVK D3D9 is not linked to the packaged SDL3 runtime."
     exit 1
 }
 D3D8_SYMBOLS="$("${READELF}" --dyn-syms -W "${BUILD_DIR}/libdxvk_d3d8.so")"
@@ -151,5 +162,5 @@ grep -Fq "libdxvk_d3d9.so" <<< "${D3D8_NEEDED}" || {
 
 echo "==> OK"
 echo "    game:  ${GAME_LIB}"
-echo "    dxvk:  DXVK Native 1.9.2b + d3d8to9 bridge (SDL3 WSI verified)"
+echo "    dxvk:  DXVK 2.7.1 source build + Android SONAME/SDL3/Turnip checks passed"
 echo "Next: ./scripts/build/android/package-android-zh.sh"
