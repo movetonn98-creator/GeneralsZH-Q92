@@ -9,7 +9,7 @@ Candidate DXVK source:
 - Commit: `6f3a758f7982fc51a5ddd41f316aef13c6dd1285`
 - Release marker: `2.7.1`
 
-This is an audit note, not a claim that the Android port is complete. The superproject gitlink still points at DXVK 2.6.0 and must not be advanced until the Android changes are rebased and validated.
+This document tracks the in-progress Android port. The superproject gitlink now pins the candidate commit above, and `.gitmodules` tracks the DXVK `master` branch. The Android patch set is applied at CMake configure time; it is not committed into the DXVK submodule itself.
 
 ## Confirmed 2.7.1 behavior
 
@@ -75,25 +75,41 @@ The old audit patch is not automatically portable: class layouts and surrounding
 
 The old Android suboptimal/present-transform patch needs a fresh comparison against 2.7.1 `dxvk_presenter.cpp`. The new presenter has changed substantially. Do not apply the old patch by matching line numbers alone. In particular, preserve the distinction between `VK_SUBOPTIMAL_KHR` (usable image, but suboptimal surface) and out-of-date/device-loss errors, and verify the chosen transform against Android's surface capabilities and SDL input orientation.
 
-## Port order
+## Port status
 
-1. Rebase only required packaging changes: unversioned DXVK sonames and Android SDL3 library name.
-2. Rebase the project-specific `libvulkad.so` loader selection only after verifying shim staging and initialization order.
-3. Port allocator locking and ARM refcount fixes with call-path review.
-4. Port sparse allocation failure handling.
-5. Re-evaluate the Android surface wait and present-transform changes separately; do not bundle speculative workarounds into the minimal port.
-6. Add opt-in D3D9 call tracing as a separate diagnostics change, keeping normal release logging unchanged.
-7. Run static patch/apply checks, then one Android Actions build. Do not move the DXVK gitlink before the patch stack and packaging checks pass.
+The following four patches are now in the superproject and are applied idempotently by the Android CMake configure step:
 
-No source patches were applied to the DXVK submodule in this audit step. No workflow was started.
+1. `Patches/dxvk-2.7.1-android.patch`
+   - Builds Android libraries with unversioned filenames and SONAMEs.
+   - Uses `libSDL3.so` for Android's packaged SDL3 runtime.
+   - Uses a one-entry loader array for `libvulkad.so`, the Q92 Turnip namespace shim. This avoids a null second array entry.
+   - Does not carry over the old SDL surface wait workaround or the already-obsolete iOS pixel-size hunk.
+2. `Patches/dxvk-2.7.1-arm-refcount-order.patch`
+   - Ports the release/acquire refcount pattern to allocation, event, query, latency, sampler, and paged-resource objects.
+   - Uses relaxed increments, release decrements, and an acquire fence only on the final release.
+3. `Patches/dxvk-2.7.1-resource-pool-locking.patch`
+   - Protects sparse page-table and imported-resource allocation-pool mutations with the allocator mutex.
+   - The lock is scoped around pool creation, avoiding holding it across later Vulkan work.
+4. `Patches/dxvk-2.7.1-sparse-null-page.patch`
+   - Stops sparse capacity growth when page allocation fails and keeps the recorded capacity consistent with the pages actually allocated.
 
+The old 29-patch Android list from the DXVK 2.6-era source has been removed from the 2.7.1 configure path rather than being applied blindly. In particular, the Mali-G76 workarounds are not being carried into the Adreno 620 Q92 build. Additional fixes will be ported only if they are relevant and verified against 2.7.1.
 
-## Newly found build-pipeline blockers
+## Build and packaging integration
 
-Files inspected: `cmake/dx8.cmake`, `scripts/build/android/build-android-zh.sh`, `scripts/build/android/stage-dxvk-native-1.9.2b.sh`, `scripts/build/android/package-android-zh.sh`.
+Files changed: `cmake/dx8.cmake`, `scripts/build/android/build-android-zh.sh`, `.github/workflows/build-android.yml`, `.gitmodules`.
 
-1. **The current Android build does not ship the DXVK it just compiled.** After `cmake --build`, `build-android-zh.sh` unconditionally runs `stage-dxvk-native-1.9.2b.sh`, whose purpose is to replace the build-tree `libdxvk_d3d8.so` and `libdxvk_d3d9.so` with the donor DXVK Native 1.9.2b pair. The verification immediately afterward explicitly requires the string `DXVK v1.9.2`. Therefore a successful build on this branch would still package 1.9.2b, not 2.7.1. This staging step and its version assertions must be replaced before a meaningful 2.7.1 device test.
-2. **The Android CMake patch loop does not apply the base Android patch or the Turnip-loader patch.** The explanatory comments mention `dxvk-android.patch` and `dxvk-ios.patch`, but the actual `foreach(DXVK_PATCH_NAME ...)` list begins with `dxvk-vulkan11-adaptive.patch` and contains neither `dxvk-android.patch` nor `dxvk-android-turnip-loader.patch`. There is no `git apply` invocation for either elsewhere in the Android block. The old 1.9.2b donor staging currently masks this missing integration.
-3. **The packaging script already expects the custom Turnip shim.** `package-android-zh.sh` stages `turnip-shim/libvulkad.so`, `libhook_impl.so`, and `libmain_hook.so`, plus the Mesa `libvulkan_freedreno.so` driver. The DXVK 2.7.1 loader patch must be wired into the actual patch application sequence and checked against this exact packaging/initialization flow.
+- The superproject gitlink now points to `6f3a758f7982fc51a5ddd41f316aef13c6dd1285`, the DXVK 2.7.1 candidate. `.gitmodules` now tracks the fork's `master` branch.
+- CMake checks that the checked-out submodule HEAD equals that exact commit before configuring the Android build.
+- The build script no longer invokes `stage-dxvk-native-1.9.2b.sh`; it explicitly builds `dxvk_d3d8_install` and validates AArch64, plain SONAMEs, D3D exports, the D3D8-to-D3D9 dependency, and the SDL3 soname string.
+- CMake no longer runs the old versioned-library copy fallback. The freshly built Meson outputs are copied directly to the APK staging root.
+- The GitHub Actions build now explicitly includes `dxvk_d3d8_install`, validates the unversioned SONAMEs, and uses a DXVK 2.7.1 artifact name.
+- `package-android-zh.sh` already stages the DXVK files from the CMake build root and needs no donor-library path.
+- The old donor staging script remains in the repository for history, but neither the local build script nor the active workflow calls it.
 
-These are release-blocking integration defects, not DXVK source-code defects. The next implementation work must first make the build output and staged APK use the same freshly built DXVK 2.7.1 libraries, then apply the Android soname/SDL3 and project Turnip-loader changes to the actual submodule source. Only then is it useful to spend CI time on runtime compatibility fixes.
+## Remaining verification
+
+- The patch files' unified-diff hunk counts were checked, and their target code was compared against the candidate source. A real `git apply --check` against a local checkout has not yet been run in this environment.
+- No Android compilation or GitHub Actions run has been started. The first Actions run should happen only after the patch application and workflow/static checks are confirmed.
+- The runtime loader still needs a device test to confirm the preflighted `libvulkad.so` path works in the exact Q92 launch sequence.
+- D3D9 per-call tracing remains a separate diagnostics task; `DXVK_LOG_LEVEL=trace` alone does not trace every D3D9 API call.
