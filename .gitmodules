@@ -13,7 +13,7 @@
 [submodule "references/fbraz3-dxvk"]
 	path = references/fbraz3-dxvk
 	url = https://github.com/generalsx-project/dxvk.git
-	branch = generalsx-macos-v2.6
+	branch = master
 	# The build dirties this checkout BY DESIGN: cmake/dx8.cmake applies
 	# Patches/dxvk-{ios,android}.patch at configure time (idempotently), so a
 	# configured tree always shows modified content. Ignore it in status --
