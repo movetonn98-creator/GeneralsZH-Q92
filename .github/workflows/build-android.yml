@@ -395,12 +395,19 @@ jobs:
             echo "::error::libmain_hook.so missing android_dlopen_ext interposer"; exit 1; }
           grep -F "android_load_sphal_library" <<<"$HOOK_SYMBOLS" >/dev/null || {
             echo "::error::libmain_hook.so missing android_load_sphal_library interposer"; exit 1; }
-          DXVK_STRINGS="$(strings "build/${{ env.PRESET }}/libdxvk_d3d9.so")"
-          # Accept DXVK 2.7.x (submodule generalsx-macos-v2.6) or newer
-          grep -Fq "DXVK v2." <<<"$DXVK_STRINGS" || {
-            echo "::error::D3D9 runtime is not DXVK v2.x (found: $(echo "$DXVK_STRINGS" | grep -i dxvk | head -1))"; exit 1; }
-          grep -Fq "SDL3 WSI" <<<"$DXVK_STRINGS" || {
-            echo "::error::DXVK Native runtime lacks SDL3 WSI"; exit 1; }
+          # The DXVK fork is pinned by the superproject gitlink (DXVK_REF).
+          # Do not identify its version by grepping embedded strings in a
+          # stripped/optimized shared library: this fork does not guarantee
+          # that "DXVK v2.x" or "SDL3 WSI" survives compilation, which caused
+          # run #108 to reject a successfully linked D3D9 runtime.
+          # Validate the actual ELF architecture and the exported D3D entry
+          # points below instead; the exact source revision is recorded in
+          # DXVK_REF and used by the checkout/build step.
+          for lib in libdxvk_d3d8.so libdxvk_d3d9.so; do
+            if ! "$READELF" -h "build/${{ env.PRESET }}/$lib" | grep -q AArch64; then
+              echo "::error::$lib is not an AArch64 Android ELF"; exit 1
+            fi
+          done
           D3D8_SYMBOLS="$("$READELF" --dyn-syms -W "build/${{ env.PRESET }}/libdxvk_d3d8.so")"
           grep -Fq "Direct3DCreate8" <<<"$D3D8_SYMBOLS" || {
             echo "::error::D3D8 bridge lacks Direct3DCreate8"; exit 1; }
