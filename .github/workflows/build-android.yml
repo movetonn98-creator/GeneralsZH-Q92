@@ -282,24 +282,73 @@ jobs:
           bash -n scripts/build/android/fetch-turnip.sh
           bash -n scripts/build/android/build-android-zh.sh
           bash -n scripts/build/android/package-android-zh.sh
+
+          DXVK_DIR="references/fbraz3-dxvk"
           EXPECTED_DXVK="6f3a758f7982fc51a5ddd41f316aef13c6dd1285"
-          ACTUAL_DXVK="$(git -C references/fbraz3-dxvk rev-parse HEAD)"
-          [ "${ACTUAL_DXVK}" = "${EXPECTED_DXVK}" ] || {
-            echo "::error::DXVK submodule mismatch: expected ${EXPECTED_DXVK}, got ${ACTUAL_DXVK}"; exit 1; }
+          ACTUAL_DXVK="$(git -C "$DXVK_DIR" rev-parse HEAD)"
+          echo "=== DXVK checkout identity ==="
+          echo "expected=$EXPECTED_DXVK"
+          echo "actual=$ACTUAL_DXVK"
+          echo "superproject gitlink:"
+          git ls-tree HEAD "$DXVK_DIR"
+          [ "$ACTUAL_DXVK" = "$EXPECTED_DXVK" ] || {
+            echo "::error::DXVK submodule mismatch: expected $EXPECTED_DXVK, got $ACTUAL_DXVK"
+            exit 1
+          }
+
+          echo "=== DXVK working-tree state ==="
+          git -C "$DXVK_DIR" status --short
+          echo "=== Git checkout/filter configuration ==="
+          git config --show-origin --get-regexp 'core\.autocrlf|core\.safecrlf|filter\.' || true
+
+          echo "=== Exact loader source diagnostics ==="
+          LOADER="$DXVK_DIR/src/vulkan/vulkan_loader.cpp"
+          echo "working_tree_blob=$(git -C "$DXVK_DIR" hash-object "$LOADER")"
+          echo "working_tree_sha256=$(sha256sum "$LOADER" | cut -d' ' -f1)"
+          echo "committed_sha256=$(git -C "$DXVK_DIR" show HEAD:src/vulkan/vulkan_loader.cpp | sha256sum | cut -d' ' -f1)"
+          echo "--- working tree bytes, lines 8-28 (sed -n l exposes CRLF/tabs) ---"
+          sed -n '8,28l' "$LOADER"
+          echo "--- committed source bytes, lines 8-28 ---"
+          git -C "$DXVK_DIR" show HEAD:src/vulkan/vulkan_loader.cpp | sed -n '8,28l'
+          echo "--- Android loader patch hunk ---"
+          grep -n -A24 -B4 'src/vulkan/vulkan_loader.cpp' Patches/dxvk-2.7.1-android.patch
+
+          echo "=== Independent patch preflight (do not stop at first failure) ==="
+          PATCH_FAILURES=0
           for patch in \
             dxvk-2.7.1-android.patch \
             dxvk-2.7.1-android-presenter.patch \
             dxvk-2.7.1-arm-refcount-order.patch \
             dxvk-2.7.1-resource-pool-locking.patch \
             dxvk-2.7.1-sparse-null-page.patch; do
-            git -C references/fbraz3-dxvk apply --check "${GITHUB_WORKSPACE}/Patches/${patch}"
+            PATCH_PATH="$GITHUB_WORKSPACE/Patches/$patch"
+            echo "--- $patch ---"
+            echo "patch_sha256=$(sha256sum "$PATCH_PATH" | cut -d' ' -f1)"
+            echo "patch_blob=$(git hash-object "$PATCH_PATH")"
+            PATCH_LOG="$(mktemp)"
+            if git -C "$DXVK_DIR" apply --check --verbose "$PATCH_PATH" >"$PATCH_LOG" 2>&1; then
+              echo "RESULT=PASS"
+            else
+              RESULT=$?
+              echo "RESULT=FAIL exit=$RESULT"
+              PATCH_FAILURES=$((PATCH_FAILURES + 1))
+            fi
+            cat "$PATCH_LOG"
+            rm -f "$PATCH_LOG"
           done
+
           # The namespace shim is self-contained; catch stale runtime/build dependencies.
           if grep -R -n -E '(^|[[:space:]])(adrenotools|bytehook)([[:space:]]|$)' \
               --include='CMakeLists.txt' --include='*.cmake' .; then
             echo "::error::Stale AdrenoTools/ByteHook dependency remains in the namespace-shim build."
-            exit 1
+            PATCH_FAILURES=$((PATCH_FAILURES + 1))
           fi
+
+          echo "=== Preflight summary: $PATCH_FAILURES failure(s) ==="
+          [ "$PATCH_FAILURES" -eq 0 ] || {
+            echo "::error::Android/DXVK preflight failed; see independent diagnostics above."
+            exit 1
+          }
 
       - name: Preflight bundled Turnip Android HAL
         env:
