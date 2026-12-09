@@ -1,0 +1,42 @@
+# DXVK 2.7.1 Android surface transform and suboptimal-present handling
+# Rebased against generalsx-project/dxvk@6f3a758f7982fc51a5ddd41f316aef13c6dd1285.
+#
+# VK_SUBOPTIMAL_KHR still provides a usable image. Do not churn the swapchain
+# on every frame when Android's WSI reports it. Prefer IDENTITY when supported;
+# otherwise use the surface's current transform because DXVK does not rotate
+# its viewport or SDL input coordinates for pre-rotated Android surfaces.
+diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
+--- a/src/dxvk/dxvk_presenter.cpp
++++ b/src/dxvk/dxvk_presenter.cpp
+@@ -113,2 +113,2 @@
+-    if (m_acquireStatus != VK_SUCCESS && m_swapchain)
++    if (m_acquireStatus != VK_SUCCESS && m_acquireStatus != VK_SUBOPTIMAL_KHR && m_swapchain)
+       Logger::info(str::format("Presenter: Got ", m_acquireStatus, ", recreating swapchain"));
+@@ -119,2 +119,2 @@
+-    if (m_acquireStatus != VK_SUCCESS || !m_swapchain) {
++    if ((m_acquireStatus != VK_SUCCESS && m_acquireStatus != VK_SUBOPTIMAL_KHR) || !m_swapchain) {
+       VkResult vr = recreateSwapChain();
+@@ -263,1 +263,1 @@
+-    if (status != VK_SUCCESS) {
++    if (status != VK_SUCCESS && status != VK_SUBOPTIMAL_KHR) {
+@@ -597,6 +597,11 @@
+     if (status) {
+       Logger::err(str::format("Presenter: Failed to get surface capabilities: ", status));
+       return status;
+     }
+ 
++    const VkSurfaceTransformFlagBitsKHR surfaceTransform = caps.surfaceCapabilities.currentTransform;
++    const VkSurfaceTransformFlagsKHR supportedTransforms = caps.surfaceCapabilities.supportedTransforms;
++    const VkSurfaceTransformFlagBitsKHR identityTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
++    const VkSurfaceTransformFlagBitsKHR preTransform =
++      (supportedTransforms & identityTransform) ? identityTransform : surfaceTransform;
++
+     // Select image extent based on current surface capabilities, and return
+@@ -736,1 +741,1 @@
+-    swapInfo.preTransform           = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
++    swapInfo.preTransform           = preTransform;
+@@ -766,2 +771,4 @@
+       "\n  Buffer size:  ", swapInfo.imageExtent.width, "x", swapInfo.imageExtent.height,
++      "\n  Surface transform: ", surfaceTransform, " (supported: ", supportedTransforms, ")",
++      "\n  Pre-transform: ", swapInfo.preTransform,
+       "\n  Image count:  ", swapInfo.minImageCount));
