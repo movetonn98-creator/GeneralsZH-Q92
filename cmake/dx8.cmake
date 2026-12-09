@@ -322,11 +322,10 @@ elseif(ANDROID)
     message(FATAL_ERROR "DXVK Android build requires glslangValidator (apt install glslang-tools / brew install glslang)")
   endif()
 
-  # DXVK 2.7.1 uses a deliberately small, rebased Android patch set.
-  # Do not apply the legacy 2.6-era Mali/refcount patch stack here: those
-  # diffs target a different source revision and must be ported individually.
-  # The initial patch handles Android's plain APK sonames, SDL3 soname, and
-  # this Q92 build's preflighted Turnip loader shim.
+  # DXVK 2.7.1 uses a deliberately rebased Android patch set.
+  # Do not apply the legacy 2.6-era patch list wholesale: the relevant ARM
+  # refcount, resource-pool, sparse, and presenter fixes are ported separately
+  # below. Mali-only workarounds are intentionally excluded for Adreno 620.
   set(DXVK_PATCH_NAMES
     dxvk-2.7.1-android.patch
     dxvk-2.7.1-android-presenter.patch
