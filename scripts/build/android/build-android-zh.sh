@@ -1,8 +1,8 @@
 #!/bin/bash
 # Build Zero Hour for Android (arm64-v8a): checks deps, configures the
-# android-vulkan preset, builds the game (libmain.so) and Turnip shim, stages the pinned DXVK Native 1.9.2b
-# D3D8-to-D3D9 runtime pair, then verifies the artifacts are really Android/AArch64
-# and that the staged renderer/bridge exports are correct ("trust no successful exit code").
+# android-vulkan preset, builds the game (libmain.so), Turnip shim, and the pinned
+# DXVK 2.7.1 D3D8/D3D9 runtime from source, then verifies Android ELF architecture,
+# unversioned APK SONAMEs, SDL3 linkage, and required exports.
 #
 # Prerequisites:
 #   - Android NDK r26+          export ANDROID_NDK_HOME=~/Android/Sdk/ndk/<ver>
