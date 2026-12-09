@@ -368,6 +368,18 @@ jobs:
             sleep 1
           done
           [ "$READELF_OK" = "1" ] || { echo "::error::libmain.so is not AArch64"; exit 1; }
+          # Ensure DXVK libraries are at expected paths (meson puts them in _deps/...)
+          PRESET_DIR="build/${{ env.PRESET }}"
+          DXVK_BUILD_DIR="${PRESET_DIR}/_deps/dxvk-build-android"
+          cp -f "${DXVK_BUILD_DIR}/src/d3d8/libdxvk_d3d8.so"* "${PRESET_DIR}/libdxvk_d3d8.so" 2>/dev/null || true
+          cp -f "${DXVK_BUILD_DIR}/src/d3d9/libdxvk_d3d9.so"* "${PRESET_DIR}/libdxvk_d3d9.so" 2>/dev/null || true
+          # If versioned .so exists, create unversioned copy
+          if [ -f "${DXVK_BUILD_DIR}/src/d3d8/libdxvk_d3d8.so.0"* ]; then
+            cp -f "${DXVK_BUILD_DIR}/src/d3d8/libdxvk_d3d8.so.0"* "${PRESET_DIR}/libdxvk_d3d8.so"
+          fi
+          if [ -f "${DXVK_BUILD_DIR}/src/d3d9/libdxvk_d3d9.so.0"* ]; then
+            cp -f "${DXVK_BUILD_DIR}/src/d3d9/libdxvk_d3d9.so.0"* "${PRESET_DIR}/libdxvk_d3d9.so"
+          fi
           for lib in libdxvk_d3d8.so libdxvk_d3d9.so; do
             [ -f "build/${{ env.PRESET }}/$lib" ] || { echo "::error::$lib missing"; exit 1; }
           done
