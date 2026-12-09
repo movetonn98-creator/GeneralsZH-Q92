@@ -3,7 +3,7 @@
 #
 # Flow:
 #   1. Stage the native libraries built by build-android-zh.sh into the Gradle
-#      shell's jniLibs (R8 engine/Turnip, SDL3, and the pinned DXVK Native 1.9.2b
+#      shell's jniLibs (R8 engine/Turnip, SDL3, and the pinned DXVK fork
 #      D3D8 bridge + D3D9 runtime, plus libc++_shared from the NDK).
 #   2. Stage SDL3's Java glue (org.libsdl.app.SDLActivity et al) from the
 #      in-tree SDL3 source, so Java and native SDL always match versions.
@@ -289,7 +289,7 @@ if [[ -f "${STAGING}/dxvk.conf" ]]; then
     cp "${STAGING}/dxvk.conf" "${ASSETS}/dxvk.conf"
 else
     cat > "${ASSETS}/dxvk.conf" <<'EOF'
-# DXVK Native 1.9.2b configuration.
+# DXVK configuration.
 # Keep the high-quality anisotropic filtering used by the R8-derived build.
 d3d9.samplerAnisotropy = 16
 EOF
