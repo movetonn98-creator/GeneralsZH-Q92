@@ -417,7 +417,8 @@ jobs:
           D3D8_NEEDED="$("$READELF" -d "build/${{ env.PRESET }}/libdxvk_d3d8.so")"
           grep -Fq "libdxvk_d3d9.so" <<<"$D3D8_NEEDED" || {
             echo "::error::D3D8 bridge is not linked to the packaged D3D9 soname"; exit 1; }
-          echo "Artifacts verified: AArch64 engine + DXVK v2.7.1 (submodule) + D3D8 bridge + SDL3 WSI"
+          echo "Artifacts verified: AArch64 engine + pinned DXVK fork libraries + D3D8 bridge + SDL3 WSI"
+          echo "DXVK gitlink: ${DXVK_REF}; requested release: $(cat dxvk-version.txt)"
 
       # GeneralsX @feature Android CI 06/09/2026 The strip step below is what
       # keeps the APK at ~42MB instead of ~118MB, but it also destroys the one
