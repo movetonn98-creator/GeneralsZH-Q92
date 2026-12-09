@@ -1,0 +1,127 @@
+# DXVK 2.7.1 ARM reference-count ordering fixes
+# Rebased against generalsx-project/dxvk@6f3a758f7982fc51a5ddd41f316aef13c6dd1285.
+# Relaxed increments + release decrements + acquire fence on final release.
+diff --git a/src/dxvk/dxvk_memory.h b/src/dxvk/dxvk_memory.h
+--- a/src/dxvk/dxvk_memory.h
++++ b/src/dxvk/dxvk_memory.h
+@@ -526,11 +526,14 @@
+     force_inline void incRef() {
+-      m_useCount.fetch_add(1u, std::memory_order_acquire);
++      m_useCount.fetch_add(1u, std::memory_order_relaxed);
+     }
+@@ -540,8 +543,11 @@
+     force_inline void decRef() {
+-      if (unlikely(m_useCount.fetch_sub(1u, std::memory_order_acquire) == 1u))
++      if (unlikely(m_useCount.fetch_sub(1u, std::memory_order_release) == 1u)) {
++        std::atomic_thread_fence(std::memory_order_acquire);
+         free();
++      }
+     }
+diff --git a/src/dxvk/dxvk_gpu_event.h b/src/dxvk/dxvk_gpu_event.h
+--- a/src/dxvk/dxvk_gpu_event.h
++++ b/src/dxvk/dxvk_gpu_event.h
+@@ -35,7 +35,7 @@
+     force_inline void incRef() {
+-      m_refs.fetch_add(1u, std::memory_order_acquire);
++      m_refs.fetch_add(1u, std::memory_order_relaxed);
+     }
+@@ -44,7 +44,10 @@
+     force_inline void decRef() {
+-      if (m_refs.fetch_sub(1u, std::memory_order_release) == 1u)
++      if (m_refs.fetch_sub(1u, std::memory_order_release) == 1u) {
++        std::atomic_thread_fence(std::memory_order_acquire);
+         free();
++      }
+     }
+@@ -89,7 +92,7 @@
+     force_inline void incRef() {
+-      m_refCount.fetch_add(1u, std::memory_order_acquire);
++      m_refCount.fetch_add(1u, std::memory_order_relaxed);
+     }
+@@ -98,7 +101,10 @@
+     force_inline void decRef() {
+-      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u)
++      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u) {
++        std::atomic_thread_fence(std::memory_order_acquire);
+         delete this;
++      }
+     }
+diff --git a/src/dxvk/dxvk_gpu_query.h b/src/dxvk/dxvk_gpu_query.h
+--- a/src/dxvk/dxvk_gpu_query.h
++++ b/src/dxvk/dxvk_gpu_query.h
+@@ -101,7 +101,7 @@
+     force_inline void incRef() {
+-      m_refCount.fetch_add(1u, std::memory_order_acquire);
++      m_refCount.fetch_add(1u, std::memory_order_relaxed);
+     }
+@@ -110,7 +110,10 @@
+     force_inline void decRef() {
+-      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u)
++      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u) {
++        std::atomic_thread_fence(std::memory_order_acquire);
+         free();
++      }
+     }
+@@ -164,7 +167,7 @@
+     force_inline void incRef() {
+-      m_refCount.fetch_add(1u, std::memory_order_acquire);
++      m_refCount.fetch_add(1u, std::memory_order_relaxed);
+     }
+@@ -173,7 +176,10 @@
+     force_inline void decRef() {
+-      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u)
++      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u) {
++        std::atomic_thread_fence(std::memory_order_acquire);
+         delete this;
++      }
+     }
+diff --git a/src/dxvk/dxvk_latency.h b/src/dxvk/dxvk_latency.h
+--- a/src/dxvk/dxvk_latency.h
++++ b/src/dxvk/dxvk_latency.h
+@@ -67,7 +67,7 @@
+     void incRef() {
+-      m_refCount.fetch_add(1, std::memory_order_acquire);
++      m_refCount.fetch_add(1, std::memory_order_relaxed);
+     }
+@@ -76,7 +76,10 @@
+     void decRef() {
+-      if (m_refCount.fetch_sub(1, std::memory_order_release) == 1u)
++      if (m_refCount.fetch_sub(1, std::memory_order_release) == 1u) {
++        std::atomic_thread_fence(std::memory_order_acquire);
+         delete this;
++      }
+     }
+diff --git a/src/dxvk/dxvk_sampler.h b/src/dxvk/dxvk_sampler.h
+--- a/src/dxvk/dxvk_sampler.h
++++ b/src/dxvk/dxvk_sampler.h
+@@ -170,7 +170,7 @@
+     force_inline void incRef() {
+-      m_refCount.fetch_add(1u, std::memory_order_acquire);
++      m_refCount.fetch_add(1u, std::memory_order_relaxed);
+     }
+@@ -179,7 +179,10 @@
+     force_inline void decRef() {
+-      if (m_refCount.fetch_sub(1u, std::memory_order_relaxed) == 1u)
++      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u) {
++        std::atomic_thread_fence(std::memory_order_acquire);
+         release();
++      }
+     }
+diff --git a/src/dxvk/dxvk_sparse.h b/src/dxvk/dxvk_sparse.h
+--- a/src/dxvk/dxvk_sparse.h
++++ b/src/dxvk/dxvk_sparse.h
+@@ -480,7 +480,7 @@
+     force_inline void acquire(DxvkAccess access) {
+-      m_useCount.fetch_add(getIncrement(access), std::memory_order_acquire);
++      m_useCount.fetch_add(getIncrement(access), std::memory_order_relaxed);
+     }
+@@ -490,8 +490,11 @@
+       uint64_t increment = getIncrement(access);
+       uint64_t remaining = m_useCount.fetch_sub(increment, std::memory_order_release);
+ 
+-      if (unlikely(remaining == increment))
++      if (unlikely(remaining == increment)) {
++        std::atomic_thread_fence(std::memory_order_acquire);
+         delete this;
++      }
+     }
