@@ -11,6 +11,15 @@ Candidate DXVK source:
 
 This document tracks the in-progress Android port. The superproject gitlink now pins the candidate commit above, and `.gitmodules` tracks the DXVK `master` branch. The Android patch set is applied at CMake configure time; it is not committed into the DXVK submodule itself.
 
+## CI attempt #110 (2026-12-09)
+
+- Run: `48336846748` on this branch, preset `android-vulkan`.
+- Failure occurred in `Validate Android build scripts`, before CMake configuration or compilation.
+- Exact failure: `git apply --check` rejected `Patches/dxvk-2.7.1-android.patch` at `src/vulkan/vulkan_loader.cpp:12`.
+- The target file's `dllNames` declaration is at line 13 in the pinned DXVK source; the patch hunk header was off by one. The hunk start was corrected from line 12 to line 13 in commit `0826793`.
+- This correction is not yet confirmed by a successful preflight. The next CI run must validate all five patches before any compilation is considered proven.
+- A post-job checkout cleanup warning also reported `No url found for submodule path 'upstream' in .gitmodules`. It occurred after the job had already failed and is not the cause of #110. Investigate separately if it persists; do not confuse it with the build failure.
+
 ## Confirmed 2.7.1 behavior
 
 ### Logging
