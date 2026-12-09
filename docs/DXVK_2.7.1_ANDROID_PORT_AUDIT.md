@@ -78,14 +78,17 @@ The old Android suboptimal/present-transform patch needs a fresh comparison agai
 
 ## Port status
 
-The following four patches are now in the superproject and are applied idempotently by the Android CMake configure step:
+The following five patches are now in the superproject and are applied idempotently by the Android CMake configure step:
 
 1. `Patches/dxvk-2.7.1-android.patch`
    - Builds Android libraries with unversioned filenames and SONAMEs.
    - Uses `libSDL3.so` for Android's packaged SDL3 runtime.
    - Uses a one-entry loader array for `libvulkad.so`, the Q92 Turnip namespace shim. This avoids a null second array entry.
    - Does not carry over the old SDL surface wait workaround or the already-obsolete iOS pixel-size hunk.
-2. `Patches/dxvk-2.7.1-arm-refcount-order.patch`
+2. `Patches/dxvk-2.7.1-android-presenter.patch`
+   - Treats `VK_SUBOPTIMAL_KHR` as a usable image instead of recreating the swapchain repeatedly.
+   - Uses the surface's current transform only when identity is unsupported, and logs both values for device diagnosis.
+3. `Patches/dxvk-2.7.1-arm-refcount-order.patch`
    - Ports the release/acquire refcount pattern to allocation, event, query, latency, sampler, and paged-resource objects.
    - Uses relaxed increments, release decrements, and an acquire fence only on the final release.
 3. `Patches/dxvk-2.7.1-resource-pool-locking.patch`
