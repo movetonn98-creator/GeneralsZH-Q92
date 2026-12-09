@@ -16,7 +16,7 @@
 #
 # Reference: docs/WORKDIR/lessons/2026-02-LESSONS.md (historical patch rationale)
 
-set(DXVK_VERSION "v2.6")
+set(DXVK_VERSION "v2.7.1")
 
 if(SAGE_USE_DX8)
   # Windows: Fetch min-dx8-sdk for native DirectX 8
