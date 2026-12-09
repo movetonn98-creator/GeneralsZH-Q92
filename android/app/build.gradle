@@ -139,23 +139,35 @@ android {
     }
 }
 
-def dxvkAcceptedVersion = "DXVK v1.9.2"
-
 tasks.register("checkStagedDxvk") {
-    description = "Verify the ENCHANCE DXVK Native 1.9.2b runtime is staged."
+    description = "Verify the Android DXVK D3D8/D3D9 runtime libraries are staged."
     doLast {
-        def d3d8 = file("src/main/jniLibs/arm64-v8a/libdxvk_d3d8.so")
-        def d3d9 = file("src/main/jniLibs/arm64-v8a/libdxvk_d3d9.so")
-        if (!d3d8.isFile() || !d3d9.isFile()) {
-            throw new GradleException("ENCHANCE requires both libdxvk_d3d8.so and libdxvk_d3d9.so staged before Gradle packaging.")
+        ["libdxvk_d3d8.so", "libdxvk_d3d9.so"].each { name ->
+            def lib = file("src/main/jniLibs/arm64-v8a/${name}")
+            if (!lib.isFile() || lib.length() < 64) {
+                throw new GradleException("Missing or truncated Android DXVK library: ${lib}")
+            }
+
+            // Android packages AArch64 ELF shared objects. Validate the ELF
+            // header here instead of checking a stale DXVK Native 1.9.2b
+            // version string: this target builds the pinned DXVK fork from
+            // source, and optimized builds may change/remove embedded strings.
+            byte[] header = new byte[20]
+            lib.withInputStream { stream ->
+                if (stream.read(header) != header.length) {
+                    throw new GradleException("Cannot read ELF header from ${lib}")
+                }
+            }
+            boolean validElf = (header[0] & 0xff) == 0x7f &&
+                header[1] == (byte) 'E' && header[2] == (byte) 'L' &&
+                header[3] == (byte) 'F' && (header[4] & 0xff) == 2 &&
+                (header[5] & 0xff) == 1 &&
+                (header[18] & 0xff) == 0xb7 && (header[19] & 0xff) == 0x00
+            if (!validElf) {
+                throw new GradleException("${name} is not a valid AArch64 little-endian ELF shared library.")
+            }
+            logger.lifecycle("checkStagedDxvk: ${name} is a valid AArch64 ELF (${lib.length()} bytes)")
         }
-        def blob = new String(d3d9.readBytes(), "ISO-8859-1")
-        if (!blob.contains(dxvkAcceptedVersion)) {
-            def matcher = (blob =~ /DXVK v?[0-9][0-9a-zA-Z.]*/)
-            def found = matcher.find() ? matcher.group() : "no DXVK version string"
-            throw new GradleException("ENCHANCE requires DXVK Native 1.9.2b (" + dxvkAcceptedVersion + "); staged library reports " + found + ". Run stage-dxvk-native-1.9.2b.sh before packaging.")
-        }
-        logger.lifecycle("checkStagedDxvk: DXVK Native 1.9.2b + D3D8 bridge OK")
     }
 }
 
