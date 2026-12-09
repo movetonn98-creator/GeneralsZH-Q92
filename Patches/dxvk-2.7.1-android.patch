@@ -33,15 +33,21 @@ diff --git a/src/wsi/sdl3/wsi_platform_sdl3.cpp b/src/wsi/sdl3/wsi_platform_sdl3
 diff --git a/src/vulkan/vulkan_loader.cpp b/src/vulkan/vulkan_loader.cpp
 --- a/src/vulkan/vulkan_loader.cpp
 +++ b/src/vulkan/vulkan_loader.cpp
-@@ -15,7 +15,11 @@ namespace dxvk::vk {
+@@ -12,9 +12,15 @@
+-    static const std::array<const char*, 2> dllNames = {{
+ #ifdef _WIN32
++    static const std::array<const char*, 2> dllNames = {{
        "winevulkan.dll",
        "vulkan-1.dll",
- #else
-+#ifdef __ANDROID__
++    }};
++#elif defined(__ANDROID__)
++    static const std::array<const char*, 1> dllNames = {{
 +      "libvulkad.so",
-+#else
++    }};
+ #else
++    static const std::array<const char*, 2> dllNames = {{
        "libvulkan.so",
        "libvulkan.so.1",
-+#endif
++    }};
  #endif
-     }};
+-    }};
