@@ -15,7 +15,7 @@
 	url = https://github.com/generalsx-project/dxvk.git
 	branch = master
 	# The build dirties this checkout BY DESIGN: cmake/dx8.cmake applies
-	# Patches/dxvk-{ios,android}.patch at configure time (idempotently), so a
+	# the pinned DXVK 2.7.1 Android patch set at configure time (idempotently), so a
 	# configured tree always shows modified content. Ignore it in status --
 	# the pinned gitlink is still tracked and a re-pin still shows up.
 	ignore = dirty
