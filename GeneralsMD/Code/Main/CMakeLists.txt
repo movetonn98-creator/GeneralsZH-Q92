@@ -190,3 +190,8 @@ if(ANDROID)
         "-Wl,--version-script,${_gx_hide_alloc_map}"
     )
 endif()
+
+# GeneralsX @build Android DXVK 2.7.1 - ensure DXVK is built before linking
+if(ANDROID AND TARGET dxvk_android_build)
+    add_dependencies(z_generals dxvk_android_build)
+endif()
