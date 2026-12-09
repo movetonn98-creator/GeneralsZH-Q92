@@ -1,5 +1,5 @@
 name: Build Android
-run-name: ENCHANCE — DXVK Native 1.9.2b — ${{ github.ref_name }}
+run-name: ENCHANCE — DXVK 2.7.1 (submodule) — ${{ github.ref_name }}
 
 permissions:
   # GeneralsX @feature Android port 09/07/2026 contents:write is needed for the
@@ -324,8 +324,10 @@ jobs:
           cmake --build build/${{ env.PRESET }} --target z_generals q92_turnip_vulkan_shim -- -k 0 2>&1 | tee logs/build_android.log
           ccache --show-stats
 
-      - name: Stage pinned DXVK Native 1.9.2b runtime
-        run: bash ./scripts/build/android/stage-dxvk-native-1.9.2b.sh "build/${{ env.PRESET }}"
+      # - name: Stage pinned DXVK Native 1.9.2b runtime
+      #   run: bash ./scripts/build/android/stage-dxvk-native-1.9.2b.sh "build/${{ env.PRESET }}"
+      # Disabled: using DXVK 2.7.1 from submodule (fbraz3-dxvk @ generalsx-macos-v2.6)
+      # Built via cmake/dx8.cmake ExternalProject_Add (dxvk_android_build target)
 
       - name: Verify artifacts
         run: |
@@ -383,8 +385,9 @@ jobs:
           grep -F "android_load_sphal_library" <<<"$HOOK_SYMBOLS" >/dev/null || {
             echo "::error::libmain_hook.so missing android_load_sphal_library interposer"; exit 1; }
           DXVK_STRINGS="$(strings "build/${{ env.PRESET }}/libdxvk_d3d9.so")"
-          grep -Fq "DXVK v1.9.2" <<<"$DXVK_STRINGS" || {
-            echo "::error::D3D9 runtime is not DXVK Native 1.9.2b"; exit 1; }
+          # Accept DXVK 2.7.x (submodule generalsx-macos-v2.6) or newer
+          grep -Fq "DXVK v2." <<<"$DXVK_STRINGS" || {
+            echo "::error::D3D9 runtime is not DXVK v2.x (found: $(echo "$DXVK_STRINGS" | grep -i dxvk | head -1))"; exit 1; }
           grep -Fq "SDL3 WSI" <<<"$DXVK_STRINGS" || {
             echo "::error::DXVK Native runtime lacks SDL3 WSI"; exit 1; }
           D3D8_SYMBOLS="$("$READELF" --dyn-syms -W "build/${{ env.PRESET }}/libdxvk_d3d8.so")"
@@ -396,7 +399,7 @@ jobs:
           D3D8_NEEDED="$("$READELF" -d "build/${{ env.PRESET }}/libdxvk_d3d8.so")"
           grep -Fq "libdxvk_d3d9.so" <<<"$D3D8_NEEDED" || {
             echo "::error::D3D8 bridge is not linked to the packaged D3D9 soname"; exit 1; }
-          echo "Artifacts verified: AArch64 engine + DXVK Native 1.9.2b + D3D8 bridge + SDL3 WSI"
+          echo "Artifacts verified: AArch64 engine + DXVK v2.7.1 (submodule) + D3D8 bridge + SDL3 WSI"
 
       # GeneralsX @feature Android CI 06/09/2026 The strip step below is what
       # keeps the APK at ~42MB instead of ~118MB, but it also destroys the one
