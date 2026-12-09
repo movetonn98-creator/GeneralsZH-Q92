@@ -51,7 +51,7 @@ Files inspected: `src/dxvk/dxvk_memory.cpp`, `src/dxvk/dxvk_memory.h`.
 - The pool's intrusive free list (`DxvkResourceAllocationPool::alloc/recycle`) has no internal mutex.
 - Normal `allocateMemory()` and `allocateDedicatedMemory()` paths hold `DxvkMemoryAllocator::m_mutex`.
 - `importBufferResource()` and `importImageResource()` call `m_allocationPool.create()` without taking that mutex in 2.7.1.
-- The existing project patch adds locking to those imports and to sparse page-table allocation paths. This is a strong candidate to port, but every call path into `createAllocation(DxvkSparsePageTable*)` must be traced before adding locks to avoid recursive locking (the allocator mutex is not assumed recursive).
+- The new 2.7.1 patch adds locking to both imports and the sparse page-table allocation paths. The lock is scoped around pool creation only; the patched paths do not call back into `allocateMemory()` while holding the same mutex.
 
 ### ARM refcount ordering
 
@@ -63,18 +63,18 @@ The old project patches address acquire-only increments/decrements without a mat
 - `DxvkSampler` (`dxvk_sampler.h`)
 - `DxvkPagedResource` (`dxvk_sparse.h`)
 
-The old audit patch is not automatically portable: class layouts and surrounding code changed. Port each refcount pair only after checking its destruction/recycle path and the required C++ memory-order semantics. Do not treat a defensive free-list corruption guard as a substitute for fixing the ownership race.
+The old audit patch is not automatically portable: class layouts and surrounding code changed. The new 2.7.1 patch was rebuilt around the current classes and uses the standard relaxed-increment, release-decrement, final-release acquire-fence pattern. Each final-release path was checked against its actual delete/free/recycle operation.
 
 ### Sparse-page allocation failure
 
 - 2.7.1 disables sparse features if the adapter lacks the sparse queue/features.
 - However, `DxvkMemoryAllocator::createSparsePage()` can still return null if the actual memory allocation fails.
 - `DxvkSparsePageAllocator::setCapacity()` currently pushes returned pages into a vector and dereferences them in the sort comparator. A null result can therefore still become a crash.
-- The old null-page guard is a reasonable independent candidate. Its capacity accounting and failure behavior must be tested before porting.
+- The new 2.7.1 sparse guard stops growth at the first failed page allocation and sets the recorded capacity to the number of pages actually retained. Runtime allocation-failure behavior still needs testing.
 
 ## Presentation behavior
 
-The old Android suboptimal/present-transform patch needs a fresh comparison against 2.7.1 `dxvk_presenter.cpp`. The new presenter has changed substantially. Do not apply the old patch by matching line numbers alone. In particular, preserve the distinction between `VK_SUBOPTIMAL_KHR` (usable image, but suboptimal surface) and out-of-date/device-loss errors, and verify the chosen transform against Android's surface capabilities and SDL input orientation.
+The new `dxvk-2.7.1-android-presenter.patch` is rebased against the actual 2.7.1 presenter. It accepts `VK_SUBOPTIMAL_KHR` as a usable image without marking the swapchain dirty, prefers identity transform when supported, and otherwise uses the surface's current transform. This preserves SDL input orientation because DXVK does not rotate its viewport for Android pre-rotation. The selected and supported transforms are logged for device diagnosis.
 
 ## Port status
 
@@ -91,10 +91,10 @@ The following five patches are now in the superproject and are applied idempoten
 3. `Patches/dxvk-2.7.1-arm-refcount-order.patch`
    - Ports the release/acquire refcount pattern to allocation, event, query, latency, sampler, and paged-resource objects.
    - Uses relaxed increments, release decrements, and an acquire fence only on the final release.
-3. `Patches/dxvk-2.7.1-resource-pool-locking.patch`
+4. `Patches/dxvk-2.7.1-resource-pool-locking.patch`
    - Protects sparse page-table and imported-resource allocation-pool mutations with the allocator mutex.
    - The lock is scoped around pool creation, avoiding holding it across later Vulkan work.
-4. `Patches/dxvk-2.7.1-sparse-null-page.patch`
+5. `Patches/dxvk-2.7.1-sparse-null-page.patch`
    - Stops sparse capacity growth when page allocation fails and keeps the recorded capacity consistent with the pages actually allocated.
 
 The old 29-patch Android list from the DXVK 2.6-era source has been removed from the 2.7.1 configure path rather than being applied blindly. In particular, the Mali-G76 workarounds are not being carried into the Adreno 620 Q92 build. Additional fixes will be ported only if they are relevant and verified against 2.7.1.
