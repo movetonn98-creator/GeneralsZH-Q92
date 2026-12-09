@@ -8,7 +8,7 @@
 diff --git a/meson.build b/meson.build
 --- a/meson.build
 +++ b/meson.build
-@@ -137,7 +137,13 @@ else
+@@ -137,3 +137,9 @@ else
 -  dxvk_so_version = {'version': dxvk_abi_version + '.' + dxvk_version[0] + dxvk_version[1] + dxvk_version[2]}
 +  if host_machine.system() == 'android'
 +    # APK jniLibs contains real files, not desktop SONAME symlink chains.
@@ -22,7 +22,7 @@ diff --git a/meson.build b/meson.build
 diff --git a/src/wsi/sdl3/wsi_platform_sdl3.cpp b/src/wsi/sdl3/wsi_platform_sdl3.cpp
 --- a/src/wsi/sdl3/wsi_platform_sdl3.cpp
 +++ b/src/wsi/sdl3/wsi_platform_sdl3.cpp
-@@ -15,6 +15,8 @@ namespace dxvk::wsi {
+@@ -15,5 +15,7 @@ namespace dxvk::wsi {
  #elif defined(__APPLE__)
          "libSDL3.0.dylib"
 +#elif defined(__ANDROID__)
@@ -33,7 +33,7 @@ diff --git a/src/wsi/sdl3/wsi_platform_sdl3.cpp b/src/wsi/sdl3/wsi_platform_sdl3
 diff --git a/src/vulkan/vulkan_loader.cpp b/src/vulkan/vulkan_loader.cpp
 --- a/src/vulkan/vulkan_loader.cpp
 +++ b/src/vulkan/vulkan_loader.cpp
-@@ -15,6 +15,11 @@ namespace dxvk::vk {
+@@ -15,7 +15,11 @@ namespace dxvk::vk {
        "winevulkan.dll",
        "vulkan-1.dll",
  #else
