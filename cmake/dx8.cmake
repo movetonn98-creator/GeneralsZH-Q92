@@ -466,8 +466,9 @@ Cflags: -I\${includedir}
 
   # Copy libdxvk_d3d8 + libdxvk_d3d9 to the build dir root, where the packaging
   # script picks them up as jniLibs. d3d8 links d3d9 via DT_NEEDED, both ship.
-  # DXVK 2.7+ meson emits versioned libdxvk_d3d8.so.0.20600 + symlinks;
-  # Android APK/jniLibs cannot carry symlinks, so we resolve to unversioned .so.
+  # The 2.7.1 Android patch removes Meson's version suffix at link time, so
+  # both the actual filenames and DT_SONAME values are unversioned. Do not
+  # rename a versioned library here: its embedded SONAME would still be wrong.
   add_custom_command(
     OUTPUT  "${CMAKE_BINARY_DIR}/libdxvk_d3d9.so"
             "${CMAKE_BINARY_DIR}/libdxvk_d3d8.so"
