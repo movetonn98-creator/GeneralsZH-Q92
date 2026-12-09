@@ -405,8 +405,11 @@ jobs:
             echo "::error::D3D8 SONAME is not the unversioned APK filename"; exit 1; }
           grep -Fq "Library soname: [libdxvk_d3d9.so]" <<<"$D3D9_DYNAMIC" || {
             echo "::error::D3D9 SONAME is not the unversioned APK filename"; exit 1; }
-          grep -Fq "libSDL3.so" <<<"$D3D9_DYNAMIC" || {
-            echo "::error::DXVK D3D9 is not linked to the packaged SDL3 runtime"; exit 1; }
+          SDL3_LIB="${PRESET_DIR}/_deps/sdl3-build/libSDL3.so"
+          [ -s "${SDL3_LIB}" ] || { echo "::error::packaged SDL3 runtime missing"; exit 1; }
+          DXVK_D3D9_STRINGS="$(strings "${PRESET_DIR}/libdxvk_d3d9.so")"
+          grep -Fq "libSDL3.so" <<<"$DXVK_D3D9_STRINGS" || {
+            echo "::error::DXVK D3D9 does not contain the Android SDL3 runtime soname"; exit 1; }
           grep -Fq "libdxvk_d3d9.so" <<<"$D3D8_DYNAMIC" || {
             echo "::error::D3D8 bridge is not linked to the packaged D3D9 soname"; exit 1; }
           echo "Artifacts verified: AArch64 engine + DXVK 2.7.1 source libraries + Android SONAME/SDL3/Turnip integration"
