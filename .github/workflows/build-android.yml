@@ -112,7 +112,7 @@ jobs:
           # DXVK's OWN submodules (SPIRV-Headers, Vulkan-Headers,
           # libdisplay-info) — meson dies with "Missing SPIRV-Headers" without
           # them; the superproject init above is not recursive.
-          git -C references/fbraz3-dxvk submodule update --init --depth 1
+          git -C references/fbraz3-dxvk submodule update --init --recursive --depth 1
           # Pinned commit the superproject's tree points at (reads the gitlink,
           # not the submodule's own shallow history) — used below as a cache key
           # component so a re-pin of the submodule busts the DXVK build cache.
