@@ -5,9 +5,9 @@
 diff --git a/src/dxvk/dxvk_sparse.cpp b/src/dxvk/dxvk_sparse.cpp
 --- a/src/dxvk/dxvk_sparse.cpp
 +++ b/src/dxvk/dxvk_sparse.cpp
-@@ -138,7 +138,17 @@ namespace dxvk {
-       for (size_t i = 0; i < pageCount - m_pageCount; i++)
-         newPages.push_back(m_memory->createSparsePage());
+@@ -130,2 +130,11 @@
+-      for (size_t i = 0; i < pageCount - m_pageCount; i++)
+-        newPages.push_back(m_memory->createSparsePage());
 +      for (size_t i = 0; i < pageCount - m_pageCount; i++) {
 +        Rc<DxvkResourceAllocation> page = m_memory->createSparsePage();
 +
@@ -19,9 +19,8 @@ diff --git a/src/dxvk/dxvk_sparse.cpp b/src/dxvk/dxvk_sparse.cpp
 +
 +        newPages.push_back(std::move(page));
 +      }
-@@ -162,7 +171,9 @@ namespace dxvk {
+@@ -154,2 +163,4 @@
        for (auto& page : newPages)
-         m_pages.push_back(std::move(page))
- 
+         m_pages.push_back(std::move(page));
++
 +      pageCount = uint32_t(m_pages.size());
-EOF
