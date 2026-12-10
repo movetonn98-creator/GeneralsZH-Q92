@@ -13,7 +13,7 @@
 [submodule "references/fbraz3-dxvk"]
 	path = references/fbraz3-dxvk
 	url = https://github.com/generalsx-project/dxvk.git
-	branch = master
+	branch = 6f3a758f7982fc51a5ddd41f316aef13c6dd1285
 	# The build dirties this checkout BY DESIGN: cmake/dx8.cmake applies
 	# the pinned DXVK 2.7.1 Android patch set at configure time (idempotently), so a
 	# configured tree always shows modified content. Ignore it in status --
