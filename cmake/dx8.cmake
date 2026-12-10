@@ -308,11 +308,14 @@ elseif(ANDROID)
   endif()
   message(STATUS "DXVK Android build: verified source commit ${DXVK_ACTUAL_SOURCE_COMMIT}")
 
-  # DXVK's own nested submodules must be present: SPIRV-Headers and
-  # Vulkan-Headers (meson aborts with "Missing SPIRV-Headers" otherwise; on
-  # macOS the Vulkan SDK papered over this, Android has no such fallback).
-  if(NOT EXISTS "${DXVK_LOCAL_FORK_DIR}/include/spirv/include/spirv/unified1/spirv.hpp")
-    message(FATAL_ERROR "DXVK Android build: nested submodules missing. Run: git -C ${DXVK_LOCAL_FORK_DIR} submodule update --init --depth 1")
+  # DXVK's direct SPIRV-Headers submodule and dxbc-spirv's own nested
+  # SPIRV-Headers submodule are both required. The latter is included by
+  # subprojects/dxbc-spirv/spirv/spirv_types.h using a relative source path.
+  # Check both locations so an incomplete non-recursive checkout fails here,
+  # before Meson starts compiling hundreds of objects.
+  if(NOT EXISTS "${DXVK_LOCAL_FORK_DIR}/include/spirv/include/spirv/unified1/spirv.hpp"
+      OR NOT EXISTS "${DXVK_LOCAL_FORK_DIR}/subprojects/dxbc-spirv/submodules/spirv_headers/include/spirv/unified1/spirv.hpp")
+    message(FATAL_ERROR "DXVK Android build: required SPIR-V submodules missing. Run: git -C ${DXVK_LOCAL_FORK_DIR} submodule update --init --recursive --depth 1")
   endif()
 
   # glslangValidator compiles DXVK's GLSL blit/present shaders to SPIR-V at
