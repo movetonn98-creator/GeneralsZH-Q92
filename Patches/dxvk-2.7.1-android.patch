@@ -1,14 +1,11 @@
-# DXVK 2.7.1 Android/Q92 integration patch
-#
-# Target source: generalsx-project/dxvk@6f3a758f7982fc51a5ddd41f316aef13c6dd1285
-# Scope: Android APK sonames, SDL3 runtime soname, and the Q92 Turnip shim.
-# Deliberately excludes the old SDL surface wait workaround and old iOS
-# pixel-size hunk: DXVK 2.7.1 already uses SDL_GetWindowSizeInPixels().
-#
 diff --git a/meson.build b/meson.build
+index d828de50..ff06a6f0 100644
 --- a/meson.build
 +++ b/meson.build
-@@ -137,3 +137,9 @@ else
+@@ -137,7 +137,13 @@ else
+     endif
+     dxvk_version += [ padded ]
+   endforeach
 -  dxvk_so_version = {'version': dxvk_abi_version + '.' + dxvk_version[0] + dxvk_version[1] + dxvk_version[2]}
 +  if host_machine.system() == 'android'
 +    # APK jniLibs contains real files, not desktop SONAME symlink chains.
@@ -19,21 +16,15 @@ diff --git a/meson.build b/meson.build
 +  endif
  
    wrc           = find_program('touch')
-diff --git a/src/wsi/sdl3/wsi_platform_sdl3.cpp b/src/wsi/sdl3/wsi_platform_sdl3.cpp
---- a/src/wsi/sdl3/wsi_platform_sdl3.cpp
-+++ b/src/wsi/sdl3/wsi_platform_sdl3.cpp
-@@ -15,5 +15,7 @@ namespace dxvk::wsi {
- #elif defined(__APPLE__)
-         "libSDL3.0.dylib"
-+#elif defined(__ANDROID__)
-+        "libSDL3.so"
- #else
-         "libSDL3.so.0"
- #endif
+   wrc_generator = generator(wrc, output : [ '@BASENAME@_ignored.h' ], arguments : [ '@OUTPUT@' ] )
 diff --git a/src/vulkan/vulkan_loader.cpp b/src/vulkan/vulkan_loader.cpp
+index f9d1e98d..34b34536 100644
 --- a/src/vulkan/vulkan_loader.cpp
 +++ b/src/vulkan/vulkan_loader.cpp
-@@ -13,9 +13,15 @@
+@@ -10,15 +10,21 @@
+ namespace dxvk::vk {
+ 
+   static std::pair<HMODULE, PFN_vkGetInstanceProcAddr> loadVulkanLibrary() {
 -    static const std::array<const char*, 2> dllNames = {{
  #ifdef _WIN32
 +    static const std::array<const char*, 2> dllNames = {{
@@ -42,12 +33,28 @@ diff --git a/src/vulkan/vulkan_loader.cpp b/src/vulkan/vulkan_loader.cpp
 +    }};
 +#elif defined(__ANDROID__)
 +    static const std::array<const char*, 1> dllNames = {{
-+      "libvulkad.so",
++      "libvulkan.so",
 +    }};
  #else
 +    static const std::array<const char*, 2> dllNames = {{
        "libvulkan.so",
        "libvulkan.so.1",
-+    }};
+-#endif
+     }};
++#endif
+ 
+     for (auto dllName : dllNames) {
+       HMODULE library = LoadLibraryA(dllName);
+diff --git a/src/wsi/sdl3/wsi_platform_sdl3.cpp b/src/wsi/sdl3/wsi_platform_sdl3.cpp
+index 9975cdac..55dbfbbb 100644
+--- a/src/wsi/sdl3/wsi_platform_sdl3.cpp
++++ b/src/wsi/sdl3/wsi_platform_sdl3.cpp
+@@ -15,6 +15,8 @@ namespace dxvk::wsi {
+         "SDL3.dll"
+ #elif defined(__APPLE__)
+         "libSDL3.0.dylib"
++#elif defined(__ANDROID__)
++        "libSDL3.so"
+ #else
+         "libSDL3.so.0"
  #endif
--    }};

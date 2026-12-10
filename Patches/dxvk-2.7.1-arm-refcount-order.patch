@@ -1,31 +1,19 @@
-# DXVK 2.7.1 ARM reference-count ordering fixes
-# Rebased against generalsx-project/dxvk@6f3a758f7982fc51a5ddd41f316aef13c6dd1285.
-# Relaxed increments + release decrements + acquire fence on final release.
-diff --git a/src/dxvk/dxvk_memory.h b/src/dxvk/dxvk_memory.h
---- a/src/dxvk/dxvk_memory.h
-+++ b/src/dxvk/dxvk_memory.h
-@@ -526,3 +526,3 @@
-     force_inline void incRef() {
--      m_useCount.fetch_add(1u, std::memory_order_acquire);
-+      m_useCount.fetch_add(1u, std::memory_order_relaxed);
-     }
-@@ -540,4 +540,6 @@
-     force_inline void decRef() {
--      if (unlikely(m_useCount.fetch_sub(1u, std::memory_order_acquire) == 1u))
-+      if (unlikely(m_useCount.fetch_sub(1u, std::memory_order_release) == 1u)) {
-+        std::atomic_thread_fence(std::memory_order_acquire);
-         free();
-+      }
-     }
 diff --git a/src/dxvk/dxvk_gpu_event.h b/src/dxvk/dxvk_gpu_event.h
+index 799cbf53..5c0524fe 100644
 --- a/src/dxvk/dxvk_gpu_event.h
 +++ b/src/dxvk/dxvk_gpu_event.h
-@@ -35,3 +35,3 @@
+@@ -43,7 +43,7 @@ namespace dxvk {
+      * \brief Increments ref count
+      */
      force_inline void incRef() {
 -      m_refs.fetch_add(1u, std::memory_order_acquire);
 +      m_refs.fetch_add(1u, std::memory_order_relaxed);
      }
-@@ -44,4 +44,6 @@
+ 
+     /**
+@@ -53,8 +53,10 @@ namespace dxvk {
+      * references exist for this event.
+      */
      force_inline void decRef() {
 -      if (m_refs.fetch_sub(1u, std::memory_order_release) == 1u)
 +      if (m_refs.fetch_sub(1u, std::memory_order_release) == 1u) {
@@ -33,12 +21,20 @@ diff --git a/src/dxvk/dxvk_gpu_event.h b/src/dxvk/dxvk_gpu_event.h
          free();
 +      }
      }
-@@ -89,3 +89,3 @@
+ 
+     /**
+@@ -95,7 +97,7 @@ namespace dxvk {
+      * \brief Increments reference count
+      */
      force_inline void incRef() {
 -      m_refCount.fetch_add(1u, std::memory_order_acquire);
 +      m_refCount.fetch_add(1u, std::memory_order_relaxed);
      }
-@@ -98,4 +98,6 @@
+ 
+     /**
+@@ -103,8 +105,10 @@ namespace dxvk {
+      * Frees the event as necessary.
+      */
      force_inline void decRef() {
 -      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u)
 +      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u) {
@@ -46,15 +42,24 @@ diff --git a/src/dxvk/dxvk_gpu_event.h b/src/dxvk/dxvk_gpu_event.h
          delete this;
 +      }
      }
+ 
+     /**
 diff --git a/src/dxvk/dxvk_gpu_query.h b/src/dxvk/dxvk_gpu_query.h
+index ec65c329..66889b24 100644
 --- a/src/dxvk/dxvk_gpu_query.h
 +++ b/src/dxvk/dxvk_gpu_query.h
-@@ -101,3 +101,3 @@
+@@ -113,7 +113,7 @@ namespace dxvk {
+      * \brief Increments query reference count
+      */
      force_inline void incRef() {
 -      m_refCount.fetch_add(1u, std::memory_order_acquire);
 +      m_refCount.fetch_add(1u, std::memory_order_relaxed);
      }
-@@ -110,4 +110,6 @@
+ 
+     /**
+@@ -121,8 +121,10 @@ namespace dxvk {
+      * Returns the query to its allocator if necessary.
+      */
      force_inline void decRef() {
 -      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u)
 +      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u) {
@@ -62,12 +67,19 @@ diff --git a/src/dxvk/dxvk_gpu_query.h b/src/dxvk/dxvk_gpu_query.h
          free();
 +      }
      }
-@@ -164,3 +164,3 @@
+ 
+     /**
+@@ -171,15 +173,17 @@ namespace dxvk {
+      * \brief Increments reference count
+      */
      force_inline void incRef() {
 -      m_refCount.fetch_add(1u, std::memory_order_acquire);
 +      m_refCount.fetch_add(1u, std::memory_order_relaxed);
      }
-@@ -173,4 +173,6 @@
+ 
+     /**
+      * \brief Decrements reference count
+      */
      force_inline void decRef() {
 -      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u)
 +      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u) {
@@ -75,15 +87,24 @@ diff --git a/src/dxvk/dxvk_gpu_query.h b/src/dxvk/dxvk_gpu_query.h
          delete this;
 +      }
      }
+ 
+     /**
 diff --git a/src/dxvk/dxvk_latency.h b/src/dxvk/dxvk_latency.h
+index c9ac93c5..aa62263f 100644
 --- a/src/dxvk/dxvk_latency.h
 +++ b/src/dxvk/dxvk_latency.h
-@@ -67,3 +67,3 @@
+@@ -67,7 +67,7 @@ namespace dxvk {
+      * \brief Increments ref count
+      */
      void incRef() {
 -      m_refCount.fetch_add(1, std::memory_order_acquire);
 +      m_refCount.fetch_add(1, std::memory_order_relaxed);
      }
-@@ -76,4 +76,6 @@
+ 
+     /**
+@@ -76,8 +76,10 @@ namespace dxvk {
+      * Destroys the object when there are no users left.
+      */
      void decRef() {
 -      if (m_refCount.fetch_sub(1, std::memory_order_release) == 1u)
 +      if (m_refCount.fetch_sub(1, std::memory_order_release) == 1u) {
@@ -91,15 +112,49 @@ diff --git a/src/dxvk/dxvk_latency.h b/src/dxvk/dxvk_latency.h
          delete this;
 +      }
      }
+ 
+     /**
+diff --git a/src/dxvk/dxvk_memory.h b/src/dxvk/dxvk_memory.h
+index 6e263c97..cdc9d05d 100644
+--- a/src/dxvk/dxvk_memory.h
++++ b/src/dxvk/dxvk_memory.h
+@@ -522,7 +522,7 @@ namespace dxvk {
+      * \brief Increments reference count
+      */
+     force_inline void incRef() {
+-      m_useCount.fetch_add(1u, std::memory_order_acquire);
++      m_useCount.fetch_add(1u, std::memory_order_relaxed);
+     }
+ 
+     /**
+@@ -530,8 +530,10 @@ namespace dxvk {
+      * Frees allocation if necessary
+      */
+     force_inline void decRef() {
+-      if (unlikely(m_useCount.fetch_sub(1u, std::memory_order_acquire) == 1u))
++      if (unlikely(m_useCount.fetch_sub(1u, std::memory_order_release) == 1u)) {
++        std::atomic_thread_fence(std::memory_order_acquire);
+         free();
++      }
+     }
+ 
+     /**
 diff --git a/src/dxvk/dxvk_sampler.h b/src/dxvk/dxvk_sampler.h
+index 63364940..28a6daf1 100644
 --- a/src/dxvk/dxvk_sampler.h
 +++ b/src/dxvk/dxvk_sampler.h
-@@ -170,3 +170,3 @@
+@@ -176,7 +176,7 @@ namespace dxvk {
+      * \brief Increments reference count
+      */
      force_inline void incRef() {
 -      m_refCount.fetch_add(1u, std::memory_order_acquire);
 +      m_refCount.fetch_add(1u, std::memory_order_relaxed);
      }
-@@ -179,4 +179,6 @@
+ 
+     /**
+@@ -185,8 +185,10 @@ namespace dxvk {
+      * Recycles the sampler once the ref count reaches zero.
+      */
      force_inline void decRef() {
 -      if (m_refCount.fetch_sub(1u, std::memory_order_relaxed) == 1u)
 +      if (m_refCount.fetch_sub(1u, std::memory_order_release) == 1u) {
@@ -107,15 +162,22 @@ diff --git a/src/dxvk/dxvk_sampler.h b/src/dxvk/dxvk_sampler.h
          release();
 +      }
      }
+ 
+     /**
 diff --git a/src/dxvk/dxvk_sparse.h b/src/dxvk/dxvk_sparse.h
+index 467bb09f..cc07bbd7 100644
 --- a/src/dxvk/dxvk_sparse.h
 +++ b/src/dxvk/dxvk_sparse.h
-@@ -480,3 +480,3 @@
+@@ -479,7 +479,7 @@ namespace dxvk {
+      * as well as the use count for the given access.
+      */
      force_inline void acquire(DxvkAccess access) {
 -      m_useCount.fetch_add(getIncrement(access), std::memory_order_acquire);
 +      m_useCount.fetch_add(getIncrement(access), std::memory_order_relaxed);
      }
-@@ -490,6 +490,8 @@
+ 
+     /**
+@@ -492,8 +492,10 @@ namespace dxvk {
        uint64_t increment = getIncrement(access);
        uint64_t remaining = m_useCount.fetch_sub(increment, std::memory_order_release);
  
@@ -125,3 +187,5 @@ diff --git a/src/dxvk/dxvk_sparse.h b/src/dxvk/dxvk_sparse.h
          delete this;
 +      }
      }
+ 
+     /**

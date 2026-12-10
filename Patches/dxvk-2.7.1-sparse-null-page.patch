@@ -1,11 +1,11 @@
-# DXVK 2.7.1 sparse page allocation failure guard
-# Rebased against generalsx-project/dxvk@6f3a758f7982fc51a5ddd41f316aef13c6dd1285.
-# createSparsePage() can return null when allocation fails. Never sort or
-# retain a null page; cap capacity to the pages actually created.
 diff --git a/src/dxvk/dxvk_sparse.cpp b/src/dxvk/dxvk_sparse.cpp
+index 852a67cc..143fdc58 100644
 --- a/src/dxvk/dxvk_sparse.cpp
 +++ b/src/dxvk/dxvk_sparse.cpp
-@@ -130,2 +130,11 @@
+@@ -138,8 +138,17 @@ namespace dxvk {
+       std::vector<Rc<DxvkResourceAllocation>> newPages;
+       newPages.reserve(pageCount - m_pageCount);
+ 
 -      for (size_t i = 0; i < pageCount - m_pageCount; i++)
 -        newPages.push_back(m_memory->createSparsePage());
 +      for (size_t i = 0; i < pageCount - m_pageCount; i++) {
@@ -19,8 +19,15 @@ diff --git a/src/dxvk/dxvk_sparse.cpp b/src/dxvk/dxvk_sparse.cpp
 +
 +        newPages.push_back(std::move(page));
 +      }
-@@ -154,2 +163,4 @@
+ 
+       // Sort page by memory and offset to enable more
+       // batching opportunities during page table updates
+@@ -157,6 +166,8 @@ namespace dxvk {
+ 
        for (auto& page : newPages)
          m_pages.push_back(std::move(page));
 +
 +      pageCount = uint32_t(m_pages.size());
+     }
+ 
+     m_pageCount = pageCount;
