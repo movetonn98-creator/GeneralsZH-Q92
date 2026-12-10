@@ -326,7 +326,7 @@ jobs:
             echo "patch_sha256=$(sha256sum "$PATCH_PATH" | cut -d' ' -f1)"
             echo "patch_blob=$(git hash-object "$PATCH_PATH")"
             PATCH_LOG="$(mktemp)"
-            if git -C "$DXVK_DIR" apply --check --verbose "$PATCH_PATH" >"$PATCH_LOG" 2>&1; then
+            if git -C "$DXVK_DIR" apply --recount --check --verbose "$PATCH_PATH" >"$PATCH_LOG" 2>&1; then
               echo "RESULT=PASS"
             else
               RESULT=$?

@@ -341,12 +341,12 @@ elseif(ANDROID)
     endif()
 
     execute_process(
-      COMMAND git -C "${DXVK_LOCAL_FORK_DIR}" apply --reverse --check "${DXVK_PATCH_FILE}"
+      COMMAND git -C "${DXVK_LOCAL_FORK_DIR}" apply --recount --reverse --check "${DXVK_PATCH_FILE}"
       RESULT_VARIABLE DXVK_PATCH_ALREADY_APPLIED
       ERROR_QUIET)
     if(NOT DXVK_PATCH_ALREADY_APPLIED EQUAL 0)
       execute_process(
-        COMMAND git -C "${DXVK_LOCAL_FORK_DIR}" apply "${DXVK_PATCH_FILE}"
+        COMMAND git -C "${DXVK_LOCAL_FORK_DIR}" apply --recount "${DXVK_PATCH_FILE}"
         RESULT_VARIABLE DXVK_PATCH_RESULT)
       if(NOT DXVK_PATCH_RESULT EQUAL 0)
         message(FATAL_ERROR "Failed to apply ${DXVK_PATCH_FILE} to DXVK 2.7.1.")
