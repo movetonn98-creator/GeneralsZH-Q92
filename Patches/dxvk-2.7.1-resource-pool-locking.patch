@@ -4,13 +4,13 @@
 diff --git a/src/dxvk/dxvk_memory.cpp b/src/dxvk/dxvk_memory.cpp
 --- a/src/dxvk/dxvk_memory.cpp
 +++ b/src/dxvk/dxvk_memory.cpp
-@@ -1070,4 +1070,5 @@
+@@ -1065,6 +1065,7 @@
      } else {
 +      std::lock_guard<dxvk::mutex> lock(m_mutex);
        allocation = createAllocation(
          new DxvkSparsePageTable(m_device, createInfo, buffer),
          allocationInfo);
-@@ -1228,4 +1229,5 @@
+@@ -1214,6 +1215,7 @@
        } else {
          // Just need a page table, but no memory
 +        std::lock_guard<dxvk::mutex> lock(m_mutex);

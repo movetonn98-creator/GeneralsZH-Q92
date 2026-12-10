@@ -21,7 +21,7 @@ diff --git a/src/dxvk/dxvk_sparse.cpp b/src/dxvk/dxvk_sparse.cpp
 +      }
 @@ -162,7 +171,9 @@ namespace dxvk {
        for (auto& page : newPages)
-         m_pages.push_back(std::move(page));
-+
+         m_pages.push_back(std::move(page))
+ 
 +      pageCount = uint32_t(m_pages.size());
 EOF

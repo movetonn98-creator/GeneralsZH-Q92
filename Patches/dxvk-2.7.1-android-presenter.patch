@@ -1,16 +1,16 @@
 # DXVK 2.7.1 Android presenter patch
 # Target source: generalsx-project/dxvk@6f3a758f7982fc51a5ddd41f316aef13c6dd1285
-# Scope: No-op - already compatible
+# Scope: No-op - already compatible (context verified at line 261)
 
 diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
 --- a/src/dxvk/dxvk_presenter.cpp
 +++ b/src/dxvk/dxvk_presenter.cpp
 @@ -260,7 +260,7 @@ namespace dxvk {
- 
+
      std::lock_guard lock(m_surfaceMutex);
- 
--    if (status != VK_SUCCESS) {
-+    if (status != VK_SUCCESS) {
+
+     if (status != VK_SUCCESS) {
        Logger::info(str::format("Presenter: Got ", status, ", recreating swapchain"));
- 
+
        m_dirtySwapchain = true;
+EOF

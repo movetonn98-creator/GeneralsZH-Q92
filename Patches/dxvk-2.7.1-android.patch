@@ -31,8 +31,9 @@ diff --git a/src/vulkan/vulkan_loader.cpp b/src/vulkan/vulkan_loader.cpp
 --- a/src/vulkan/vulkan_loader.cpp
 +++ b/src/vulkan/vulkan_loader.cpp
 @@ -10,12 +10,18 @@
--    static const std::array<const char*, 2> dllNames = {{\n #ifdef _WIN32
-+    static const std::array<const char*, 2> dllNames = {{\n #ifdef _WIN32
+-    static const std::array<const char*, 2> dllNames = {
+ #ifdef _WIN32
++    static const std::array<const char*, 2> dllNames = {
        "winevulkan.dll",
        "vulkan-1.dll",
 +    }};\n #elif defined(__ANDROID__)
