@@ -32,8 +32,10 @@ index f9d1e98d..34b34536 100644
        "vulkan-1.dll",
 +    }};
 +#elif defined(__ANDROID__)
++    // Load the app-packaged Turnip namespace shim, not Android's default loader.
++    // The shim privately loads /system/lib64/libvulkan.so after redirecting its HAL.
 +    static const std::array<const char*, 1> dllNames = {{
-+      "libvulkan.so",
++      "libvulkad.so",
 +    }};
  #else
 +    static const std::array<const char*, 2> dllNames = {{
